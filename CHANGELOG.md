@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.14
+
+### Fixed
+- Updating this app no longer deletes the offline caches of other apps on the same
+  site; only this app's old caches are removed.
+
 ## 2026.09.07
 
 ### Added

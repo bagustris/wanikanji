@@ -1,4 +1,6 @@
 const CACHE_VERSION = 'wanikanji-v13';
+// Every app on this origin shares CacheStorage: only ever delete our own caches.
+const CACHE_PREFIX = 'wanikanji-';
 const CORE_ASSETS = [
   '.', 'index.html', 'style.css', 'manifest.json', 'icon.svg',
   'js/kana.js', 'js/grading.js', 'js/srs.js', 'js/speech.js',
@@ -14,7 +16,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+      Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_VERSION).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });

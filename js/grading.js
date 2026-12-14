@@ -217,11 +217,13 @@
   // that form too (`meaningsHira`: each meaning run through the same
   // conversion). Romaji readings typed into a meaning question are NOT
   // treated as a slip: 'me' is as likely a wrong guess for 目 as a reading.
-  const JP_CHARS = /[\u3040-\u30ff\u4e00-\u9fff]/;
+  const JP_CHARS = /[\u3040-\u30ff\u4e00-\u9fff\uff66-\uff9f]/;
   function isWrongType(qtype, raw, hira, meanings, meaningsHira) {
     if (qtype === 'reading') {
-      return gradeMeaning(raw, meanings || []).correct ||
-        gradeMeaning(hira, meaningsHira || []).correct;
+      // .exact, not .correct: typo tolerance would turn a near-miss reading
+      // ('さむら' for さむらい, meaning "Samurai") into a penalty-free nudge.
+      return gradeMeaning(raw, meanings || []).exact ||
+        gradeMeaning(hira, meaningsHira || []).exact;
     }
     if (gradeMeaning(raw, meanings || []).correct) return false;
     return JP_CHARS.test(raw);

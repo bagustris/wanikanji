@@ -259,20 +259,20 @@
 
   // Extra study / redrill only: restrict to one question type. Lessons and
   // scheduled reviews always ask both, since an item only advances in the SRS
-  // once both sides are cleared. Items left with no questions are dropped.
-  function applyQuestionFilter(items, mode, filterable) {
+  // once both sides are cleared. Items left with no questions are dropped; if
+  // that would leave nothing to ask (a redrill after the setting changed), the
+  // list is kept unfiltered so the button never silently does nothing.
+  function applyQuestionFilter(items, mode) {
     const f = Progress.settings().questionFilter;
-    if (!filterable || mode !== 'extra' || (f !== 'reading' && f !== 'meaning')) return items;
-    return items
+    if (mode !== 'extra' || (f !== 'reading' && f !== 'meaning')) return { items, filtered: false };
+    const kept = items
       .map(it => ({ ...it, questions: it.questions.filter(q => q === f) }))
       .filter(it => it.questions.length);
+    return kept.length ? { items: kept, filtered: true } : { items, filtered: false };
   }
 
-  // `filterable: false` skips the question-type filter — the redrill already
-  // restricts itself to the sides that were missed, and filtering again could
-  // leave nothing to ask (and a button that silently does nothing).
-  function startQuiz(items, mode, filterable = true) {
-    items = applyQuestionFilter(items, mode, filterable);
+  function startQuiz(allItems, mode) {
+    const { items, filtered } = applyQuestionFilter(allItems, mode);
     if (!items.length) return;
     const perItem = {};
     const tiers = [[], [], [], []];
@@ -283,7 +283,7 @@
       }
     }
     const queue = tiers.flatMap(shuffle);
-    quiz = { queue, perItem, mode, total: queue.length, done: 0, finished: [], answeredCorrect: 0, answeredWrong: 0, qToken: 0 };
+    quiz = { queue, perItem, mode, filtered, total: queue.length, done: 0, finished: [], answeredCorrect: 0, answeredWrong: 0, qToken: 0 };
     show('quiz');
     nextQuestion();
   }
@@ -600,13 +600,16 @@
   // same item land in different queue blocks (see startQuiz), so showing
   // the meaning right after a correct *reading* answer would hand the
   // learner that item's still-pending meaning question, and vice versa.
+  // In filtered extra study the other side is never asked, so it is never
+  // revealed either.
   // Returns whether the panel ended up with real content (vs. just the
   // "no examples" placeholder), so callers can size a hold time around it.
   function maybeShowItemInfo(item, qtype, resolved) {
     if (!Progress.settings().showItemInfo) return false;
+    const showBoth = resolved && !quiz.filtered;
     const { html, hasContent } = itemInfoHTML(item, {
-      showMeanings: qtype === 'meaning' || resolved,
-      showReadings: qtype === 'reading' || resolved,
+      showMeanings: qtype === 'meaning' || showBoth,
+      showReadings: qtype === 'reading' || showBoth,
     });
     $('item-info').innerHTML = html;
     $('item-info').classList.remove('hidden');
@@ -986,7 +989,7 @@
     $('quiz-continue').addEventListener('click', () => { if (quiz && quiz.awaitingContinue) advance(); });
     $('btn-summary-home').addEventListener('click', () => { show('dashboard'); renderDashboard(); });
     $('btn-summary-redrill').addEventListener('click', () => {
-      if (lastMissedItems.length) startQuiz(lastMissedItems, 'extra', false);
+      if (lastMissedItems.length) startQuiz(lastMissedItems, 'extra');
     });
     document.querySelectorAll('.btn-quit-session').forEach(b =>
       b.addEventListener('click', () => { quiz = null; show('dashboard'); renderDashboard(); }));

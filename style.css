@@ -244,10 +244,22 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .quiz-glyph-context ruby { color: var(--fg); }
 .quiz-glyph-context rt { font-size: 1rem; color: var(--muted); font-weight: 400; }
 .quiz-context-caption { font-size: 0.85rem; color: var(--muted); margin: -0.2rem 0 0.4rem; }
-.quiz-prompt { font-size: 0.95rem; color: var(--muted); margin-bottom: 0.8rem; }
-.quiz-prompt b { font-weight: 700; }
+.quiz-prompt { font-size: 1.05rem; color: var(--fg); margin: 0 -1.2rem 0.9rem; padding: 0.5rem 1rem; border-radius: 0; }
+.quiz-prompt b { font-weight: 700; font-size: 1.2rem; }
 .quiz-prompt b.qtype-reading { color: var(--qtype-reading); }
 .quiz-prompt b.qtype-meaning { color: var(--qtype-meaning); }
+/* Whole card is tinted by question type, so a switch is visible at a glance. */
+.quiz-card.card-reading { border-top: 6px solid var(--qtype-reading); }
+.quiz-card.card-meaning { border-top: 6px solid var(--qtype-meaning); }
+.card-reading .quiz-prompt { background: color-mix(in srgb, var(--qtype-reading) 16%, transparent); }
+.card-meaning .quiz-prompt { background: color-mix(in srgb, var(--qtype-meaning) 16%, transparent); }
+.card-reading .quiz-prompt.switched { animation: qtype-flash-reading 0.8s ease-out; }
+.card-meaning .quiz-prompt.switched { animation: qtype-flash-meaning 0.8s ease-out; }
+/* Colour flash only (no transform): the banner is full-bleed, so scaling it
+   would overflow the card and could cause sideways scrolling on phones. */
+@keyframes qtype-flash-reading { 0% { background: color-mix(in srgb, var(--qtype-reading) 65%, transparent); } 100% { background: color-mix(in srgb, var(--qtype-reading) 16%, transparent); } }
+@keyframes qtype-flash-meaning { 0% { background: color-mix(in srgb, var(--qtype-meaning) 65%, transparent); } 100% { background: color-mix(in srgb, var(--qtype-meaning) 16%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .quiz-card .quiz-prompt.switched { animation: none; } }
 .quiz-form { display: flex; flex-direction: column; align-items: center; }
 .quiz-input-row { display: flex; align-items: center; gap: 0.5rem; width: 100%; max-width: 340px; justify-content: center; }
 .quiz-input-row .quiz-input { max-width: none; flex: 1; }

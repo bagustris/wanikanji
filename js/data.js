@@ -17,7 +17,27 @@
   // phrasing the grader's fuzz matching won't bridge on its own).
   const VOCAB_MEANING_ALIASES = {
     '三人': ['three people', 'three persons'],
+    // River/stream direction + bed compounds: the source glosses are
+    // descriptive phrases, but the one-word English equivalents are what a
+    // learner naturally types.
+    '川上': ['upstream', 'upper reaches', 'upper stream'],
+    '川下': ['lower reaches', 'lower stream'],
+    '上流': ['upstream', 'upper reaches'],
+    '下流': ['lower reaches', 'lower stream'],
+    '河底': ['riverbed', 'river bottom'],
+    '河原': ['riverbed', 'dry riverbed', 'river bank'],
+    '谷川': ['mountain stream', 'valley stream', 'creek'],
   };
+
+  // Native-count words (一つ, 二つ, ...): glosses vary ("8 (objects)",
+  // "two (pieces)", "seven"), so accept the number with any generic counter noun.
+  const COUNT_WORDS = { 一: ['one', 1], 二: ['two', 2], 三: ['three', 3], 四: ['four', 4],
+    五: ['five', 5], 六: ['six', 6], 七: ['seven', 7], 八: ['eight', 8], 九: ['nine', 9] };
+  for (const [kj, [en, n]] of Object.entries(COUNT_WORDS)) {
+    VOCAB_MEANING_ALIASES[kj + 'つ'] = [en, String(n)].flatMap(x =>
+      [x, ...['thing', 'things', 'object', 'objects', 'item', 'items', 'piece', 'pieces']
+        .map(c => x + ' ' + c)]);
+  }
 
   const Data = {
     radicals: [],       // raw radical records (component lookup only)

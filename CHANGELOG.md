@@ -2,6 +2,22 @@
 
 ## 2026.12.14
 
+### Added
+- **Question-type filter** (Settings): Extra study and the redrill can ask only
+  readings, only meanings, or both. Lessons and scheduled reviews always ask
+  both, because an item only advances in the SRS once both sides are cleared.
+- **Wrong-question nudge**: answering the other question (the meaning in a
+  reading question, or kana/kanji in a meaning question) now shows a
+  "this is a Reading/Meaning question" prompt and lets you answer again, with no
+  SRS penalty and no stat recorded — it's a slip about which question is showing,
+  not a gap in knowledge.
+
+### Changed
+- The switch between a Reading and a Meaning question is now much harder to
+  miss: the whole quiz card gets a coloured top edge, the prompt is a tinted
+  full-width banner, and the banner flashes when the question type changes
+  from the previous one (no animation under reduced-motion).
+
 ### Fixed
 - Updating this app no longer deletes the offline caches of other apps on the same
   site; only this app's old caches are removed.

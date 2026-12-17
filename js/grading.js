@@ -207,8 +207,30 @@
     return 'wrong';
   }
 
+  // Did the learner answer the OTHER question? Only called once an answer has
+  // already failed to grade correct, so it never rescues a real answer — it
+  // just decides whether a miss is a slip about which question is showing.
+  // Exact, not heuristic: a reading question answered with the item's own
+  // meaning, or a meaning question answered in kana/kanji (meanings are never
+  // Japanese). `hira` is `raw` run through romaji->hiragana, which is what the
+  // live input field holds under Romaji input, so the meanings are compared in
+  // that form too (`meaningsHira`: each meaning run through the same
+  // conversion). Romaji readings typed into a meaning question are NOT
+  // treated as a slip: 'me' is as likely a wrong guess for 目 as a reading.
+  const JP_CHARS = /[\u3040-\u30ff\u4e00-\u9fff\uff66-\uff9f]/;
+  function isWrongType(qtype, raw, hira, meanings, meaningsHira) {
+    if (qtype === 'reading') {
+      // .exact, not .correct: typo tolerance would turn a near-miss reading
+      // ('さむら' for さむらい, meaning "Samurai") into a penalty-free nudge.
+      return gradeMeaning(raw, meanings || []).exact ||
+        gradeMeaning(hira, meaningsHira || []).exact;
+    }
+    if (gradeMeaning(raw, meanings || []).correct) return false;
+    return JP_CHARS.test(raw);
+  }
+
   return {
-    normalizeMeaning, levenshtein, gradeMeaning, gradeReading, stripReading,
+    isWrongType, normalizeMeaning, levenshtein, gradeMeaning, gradeReading, stripReading,
     numbersToDigits, splitAccepted, classifyReading
   };
 });

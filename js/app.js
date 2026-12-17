@@ -257,7 +257,23 @@
     return qtype === 'meaning' ? 2 : 3;
   }
 
-  function startQuiz(items, mode) {
+  // Extra study / redrill only: restrict to one question type. Lessons and
+  // scheduled reviews always ask both, since an item only advances in the SRS
+  // once both sides are cleared. Items left with no questions are dropped; if
+  // that would leave nothing to ask (a redrill after the setting changed), the
+  // list is kept unfiltered so the button never silently does nothing.
+  function applyQuestionFilter(items, mode) {
+    const f = Progress.settings().questionFilter;
+    if (mode !== 'extra' || (f !== 'reading' && f !== 'meaning')) return { items, filtered: false };
+    const kept = items
+      .map(it => ({ ...it, questions: it.questions.filter(q => q === f) }))
+      .filter(it => it.questions.length);
+    return kept.length ? { items: kept, filtered: true } : { items, filtered: false };
+  }
+
+  function startQuiz(allItems, mode) {
+    const { items, filtered } = applyQuestionFilter(allItems, mode);
+    if (!items.length) return;
     const perItem = {};
     const tiers = [[], [], [], []];
     for (const it of items) {
@@ -267,7 +283,7 @@
       }
     }
     const queue = tiers.flatMap(shuffle);
-    quiz = { queue, perItem, mode, total: queue.length, done: 0, finished: [], answeredCorrect: 0, answeredWrong: 0, qToken: 0 };
+    quiz = { queue, perItem, mode, filtered, total: queue.length, done: 0, finished: [], answeredCorrect: 0, answeredWrong: 0, qToken: 0 };
     show('quiz');
     nextQuestion();
   }
@@ -312,7 +328,18 @@
     const label = isReading
       ? `読み方 <b class="${qtypeClass}">Reading</b> (hiragana)`
       : `意味 <b class="${qtypeClass}">Meaning</b>`;
+    // The reading<->meaning switch is the easiest thing to miss, and a missed
+    // switch means a typed answer in the wrong language. So the whole card
+    // takes the question type's colour, and the prompt becomes a banner that
+    // flashes when the type differs from the previous question.
+    const switched = quiz.lastQtype && quiz.lastQtype !== q.qtype;
+    quiz.lastQtype = q.qtype;
+    const card = $('quiz-card');
+    card.classList.remove('card-reading', 'card-meaning');
+    card.classList.add(isReading ? 'card-reading' : 'card-meaning');
     $('quiz-prompt').innerHTML = label;
+    $('quiz-prompt').classList.remove('switched');
+    if (switched) { void $('quiz-prompt').offsetWidth; $('quiz-prompt').classList.add('switched'); }
     const input = $('quiz-input');
     input.value = '';
     input.className = 'quiz-input ' + (isReading ? 'mode-reading' : 'mode-meaning');
@@ -388,6 +415,19 @@
     return item.meanings;
   }
 
+  // Shared "answer again, no penalty" display for reading nudges and
+  // wrong-type slips.
+  function showNudge(val, modeClass, message) {
+    const input = $('quiz-input');
+    stopMic();
+    input.value = val;
+    input.className = `quiz-input ${modeClass} nudge shake`;
+    $('quiz-feedback').textContent = message;
+    $('quiz-feedback').className = 'quiz-feedback nudge';
+    setTimeout(() => input.classList.remove('shake'), 300);
+    input.select();
+  }
+
   function submitAnswer() {
     if (quiz.awaitingContinue) return advance();
     const q = quiz.queue[0];
@@ -396,6 +436,7 @@
     const input = $('quiz-input');
     let val = input.value.trim();
     if (!val) return;
+    const raw = val;
     let result;
     if (q.qtype === 'reading') {
       val = Kana.toHiragana(val);
@@ -405,18 +446,22 @@
       // for: say which and let them answer again. No SRS effect, no stat —
       // penalising this would teach that the reading itself is wrong.
       if (verdict === 'off-prompt') {
-        stopMic();
-        input.value = val;
-        input.className = 'quiz-input mode-reading nudge shake';
-        $('quiz-feedback').textContent = prompt.note(Grading.stripReading(val));
-        $('quiz-feedback').className = 'quiz-feedback nudge';
-        setTimeout(() => input.classList.remove('shake'), 300);
-        input.select();
+        showNudge(val, 'mode-reading', prompt.note(Grading.stripReading(val)));
+        return;
+      }
+      if (verdict === 'wrong' && Grading.isWrongType('reading', raw, val, item.meanings, (item.meanings || []).map(Kana.toHiragana))) {
+        showNudge(raw, 'mode-reading', 'This is a Reading question — answer in hiragana. (No penalty.)');
         return;
       }
       result = { correct: verdict === 'correct', exact: true };
     } else {
       result = Grading.gradeMeaning(val, acceptedFor(item, 'meaning'));
+      if (!result.correct) {
+        if (Grading.isWrongType('meaning', raw, raw, item.meanings)) {
+          showNudge(raw, 'mode-meaning', 'This is a Meaning question — answer in English. (No penalty.)');
+          return;
+        }
+      }
     }
 
     if (result.correct) {
@@ -555,13 +600,16 @@
   // same item land in different queue blocks (see startQuiz), so showing
   // the meaning right after a correct *reading* answer would hand the
   // learner that item's still-pending meaning question, and vice versa.
+  // In filtered extra study the other side is never asked, so it is never
+  // revealed either.
   // Returns whether the panel ended up with real content (vs. just the
   // "no examples" placeholder), so callers can size a hold time around it.
   function maybeShowItemInfo(item, qtype, resolved) {
     if (!Progress.settings().showItemInfo) return false;
+    const showBoth = resolved && !quiz.filtered;
     const { html, hasContent } = itemInfoHTML(item, {
-      showMeanings: qtype === 'meaning' || resolved,
-      showReadings: qtype === 'reading' || resolved,
+      showMeanings: qtype === 'meaning' || showBoth,
+      showReadings: qtype === 'reading' || showBoth,
     });
     $('item-info').innerHTML = html;
     $('item-info').classList.remove('hidden');
@@ -623,6 +671,11 @@
     $('setting-romaji').checked = s.romajiInput;
     $('setting-strict').checked = s.strictReadings;
     $('setting-bypass').checked = s.bypassSchedule;
+    document.querySelectorAll('#setting-qfilter .segmented-btn').forEach(b => {
+      const on = b.dataset.value === s.questionFilter;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', on);
+    });
     $('setting-auto-next').checked = s.autoAdvance;
     const batchBtns = [...document.querySelectorAll('#setting-batch .segmented-btn')];
     batchBtns.forEach(b => {
@@ -648,6 +701,21 @@
     $('setting-bypass').addEventListener('change', e => { Progress.setSetting('bypassSchedule', e.target.checked); renderDashboard(); });
     $('setting-auto-next').addEventListener('change', e => Progress.setSetting('autoAdvance', e.target.checked));
     batchBtns.forEach(b => b.addEventListener('click', () => selectBatch(b)));
+    const qfBtns = [...document.querySelectorAll('#setting-qfilter .segmented-btn')];
+    qfBtns.forEach(b => b.addEventListener('click', () => {
+      Progress.setSetting('questionFilter', b.dataset.value);
+      syncSettings();
+    }));
+    $('setting-qfilter').addEventListener('keydown', e => {
+      if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
+      e.preventDefault();
+      const idx = qfBtns.indexOf(document.activeElement);
+      if (idx === -1) return;
+      const dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      const next = qfBtns[(idx + dir + qfBtns.length) % qfBtns.length];
+      next.focus();
+      next.click();
+    });
     // Arrow keys move focus AND selection between options, matching native
     // radiogroup behavior — this app is typing-first, so every control
     // should be reachable/operable without a mouse.

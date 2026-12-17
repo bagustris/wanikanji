@@ -6,6 +6,7 @@
     showItemInfo: true,   // show example words + sentence after answering
     autoAdvance: false,   // advance automatically after a correct answer
     romajiInput: true,    // convert romaji -> hiragana in reading fields
+    questionFilter: 'both', // extra study / redrill asks: 'both' | 'reading' | 'meaning'
     strictReadings: false, // grade readings only against the primary reading
     bypassSchedule: false, // treat all learned items as due (ignores SRS timing)
     batchSize: 5,         // items introduced per lesson batch
@@ -25,6 +26,14 @@
   }
 
   let state = load();
+
+  // Another tab wrote progress/settings: adopt it, so this tab's next save()
+  // (which replaces the whole record) can't restore a stale snapshot over it.
+  if (typeof addEventListener === 'function' && typeof window !== 'undefined') {
+    window.addEventListener('storage', e => {
+      if (e.key === KEY || e.key === null) state = load();
+    });
+  }
 
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* quota */ }

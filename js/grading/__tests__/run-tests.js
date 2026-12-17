@@ -64,6 +64,22 @@ ok('reading folds katakana', G.gradeReading('ろーまじ', ['ローマじ']).co
 ok('reading katakana input too', G.gradeReading('バスてい', ['ばすてい']).correct === true);
 ok('reading katakana still exact', G.gradeReading('ろーまし', ['ローマじ']).correct === false);
 
+// --- wrong-type (answered the other question) ---
+// Under Romaji input the field already holds converted text ('どg'), so the
+// meanings are compared in converted form too.
+ok('wrong-type: meaning typed raw into reading q', G.isWrongType('reading', 'dog', 'dog', ['dog'], ['dog']));
+ok('wrong-type: meaning as converted by live romaji input', G.isWrongType('reading', 'どg', 'どg', ['dog'], ['どg']));
+ok('wrong-type: multiword meaning as converted', G.isWrongType('reading', 'tへ どg', 'tへ どg', ['the dog'], ['tへ どg']));
+ok('wrong-type: typo in reading q is not', !G.isWrongType('reading', 'かt', 'かt', ['dog'], ['どg']));
+ok('wrong-type: near-miss reading is not a converted meaning', !G.isWrongType('reading', 'さむら', 'さむら', ['Samurai'], ['さむらい']));
+ok('wrong-type: near-miss meaning is not', !G.isWrongType('reading', 'samurau', 'さむらう', ['Samurai'], ['さむらい']));
+ok('wrong-type: half-width katakana in meaning q', G.isWrongType('meaning', 'ｲﾇ', 'ｲﾇ', ['dog']));
+ok('wrong-type: kana in meaning q', G.isWrongType('meaning', 'いぬ', 'いぬ', ['dog']));
+ok('wrong-type: kanji in meaning q', G.isWrongType('meaning', '犬', '犬', ['dog']));
+ok('wrong-type: romaji guess in meaning q is not', !G.isWrongType('meaning', 'me', 'め', ['eye']));
+ok('wrong-type: plain wrong meaning is not', !G.isWrongType('meaning', 'cat', 'cあt', ['dog']));
+ok('wrong-type: correct meaning is never wrong-type', !G.isWrongType('meaning', 'ten', 'てん', ['ten']));
+
 // --- levenshtein sanity ---
 ok('lev equal', G.levenshtein('abc', 'abc') === 0);
 ok('lev one sub', G.levenshtein('abc', 'abd') === 1);

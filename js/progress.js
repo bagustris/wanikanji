@@ -27,6 +27,14 @@
 
   let state = load();
 
+  // Another tab wrote progress/settings: adopt it, so this tab's next save()
+  // (which replaces the whole record) can't restore a stale snapshot over it.
+  if (typeof addEventListener === 'function' && typeof window !== 'undefined') {
+    window.addEventListener('storage', e => {
+      if (e.key === KEY || e.key === null) state = load();
+    });
+  }
+
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* quota */ }
   }

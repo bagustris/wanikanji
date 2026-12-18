@@ -257,22 +257,24 @@
     return qtype === 'meaning' ? 2 : 3;
   }
 
-  // Extra study / redrill only: restrict to one question type. Lessons and
-  // scheduled reviews always ask both, since an item only advances in the SRS
-  // once both sides are cleared. Items left with no questions are dropped; if
-  // that would leave nothing to ask (a redrill after the setting changed), the
-  // list is kept unfiltered so the button never silently does nothing.
-  function applyQuestionFilter(items, mode) {
+  // Restrict every quiz (lessons, reviews, extra study, redrill) to one
+  // question type, e.g. reading-only for learners who don't read English.
+  // An item's SRS state advances once all the questions *asked* are cleared,
+  // so a reading-only review still schedules normally. Items left with no
+  // questions are dropped. Never falls back to the excluded type (a
+  // reading-only learner must not suddenly get meanings): a redrill whose
+  // misses were all on the other side simply has nothing to ask.
+  function applyQuestionFilter(items) {
     const f = Progress.settings().questionFilter;
-    if (mode !== 'extra' || (f !== 'reading' && f !== 'meaning')) return { items, filtered: false };
+    if (f !== 'reading' && f !== 'meaning') return { items, filtered: false };
     const kept = items
       .map(it => ({ ...it, questions: it.questions.filter(q => q === f) }))
       .filter(it => it.questions.length);
-    return kept.length ? { items: kept, filtered: true } : { items, filtered: false };
+    return { items: kept, filtered: true };
   }
 
   function startQuiz(allItems, mode) {
-    const { items, filtered } = applyQuestionFilter(allItems, mode);
+    const { items, filtered } = applyQuestionFilter(allItems);
     if (!items.length) return;
     const perItem = {};
     const tiers = [[], [], [], []];
@@ -600,7 +602,7 @@
   // same item land in different queue blocks (see startQuiz), so showing
   // the meaning right after a correct *reading* answer would hand the
   // learner that item's still-pending meaning question, and vice versa.
-  // In filtered extra study the other side is never asked, so it is never
+  // In a filtered session the other side is never asked, so it is never
   // revealed either.
   // Returns whether the panel ended up with real content (vs. just the
   // "no examples" placeholder), so callers can size a hold time around it.

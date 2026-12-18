@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Question-type filter now applies to lessons and scheduled reviews too**, so
+  a reading-only learner is never asked English meanings. An item advances in
+  the SRS once the questions actually asked are answered; the filter is global,
+  so a reading-only item's meaning is never tested while it is set.
+
 ## 2026.12.14
 
 ### Added

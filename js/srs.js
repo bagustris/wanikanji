@@ -66,11 +66,26 @@
     return nowMs + s.interval * streakMultiplier(streak);
   }
 
+  const SIDES = ['reading', 'meaning'];
+
   // Apply a review result to an item state
-  // {stage, dueAt, correct, incorrect, streak}. Returns a new state object.
-  function applyReview(state, incorrect, nowMs) {
+  // {stage, dueAt, correct, incorrect, streak, sides?}. Returns a new state object.
+  //
+  // `askedCleared` (optional) lists the question types answered without error
+  // in this review. Under a one-sided question filter only one side is ever
+  // asked, so each state remembers the sides cleared so far in `sides`
+  // (JSON array; a state without it predates the filter and counts as both).
+  // Burned is never scheduled again, so promotion into it is held at
+  // Enlightened until both sides have been cleared at least once — a
+  // one-sided learner still advances everywhere else.
+  function applyReview(state, incorrect, nowMs, askedCleared) {
     const cur = state.stage || 1;
-    const ns = nextStage(cur, incorrect);
+    let ns = nextStage(cur, incorrect);
+    let sides = state.sides;
+    if (askedCleared) {
+      sides = SIDES.filter(q => (state.sides || SIDES).includes(q) || askedCleared.includes(q));
+    }
+    if (ns === MAX_STAGE && sides && !SIDES.every(q => sides.includes(q))) ns = MAX_STAGE - 1;
     const streak = incorrect <= 0 ? (state.streak || 0) + 1 : 0;
     return {
       ...state,
@@ -80,12 +95,15 @@
       correct: (state.correct || 0) + (incorrect <= 0 ? 1 : 0),
       incorrect: (state.incorrect || 0) + (incorrect > 0 ? 1 : 0),
       burnedAt: isBurned(ns) ? nowMs : state.burnedAt || null,
+      ...(sides ? { sides } : {}),
     };
   }
 
   // Fresh state for a newly-learned item.
-  function newItem(nowMs) {
-    return { stage: 1, dueAt: nextDueAt(1, nowMs, 0), correct: 0, incorrect: 0, streak: 0, burnedAt: null };
+  // `sides` (optional): question types cleared in the lesson, see applyReview.
+  function newItem(nowMs, sides) {
+    return { stage: 1, dueAt: nextDueAt(1, nowMs, 0), correct: 0, incorrect: 0, streak: 0, burnedAt: null,
+      ...(sides ? { sides: [...sides] } : {}) };
   }
 
   function isDue(state, nowMs) {

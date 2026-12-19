@@ -74,5 +74,24 @@ eq('stage-2 interval compressed by streak 1', s1.dueAt, s0.dueAt + 8 * 3600 * 10
 const s2 = SRS.applyReview(s1, 2, s1.dueAt); // incorrect resets streak
 eq('incorrect resets streak', s2.streak, 0);
 
+// one-sided filter: Burned is held until both sides are cleared
+const oneSided = { stage: 8, dueAt: now, correct: 5, incorrect: 0, burnedAt: null, sides: ['reading'] };
+const held = SRS.applyReview(oneSided, 0, now, ['reading']);
+eq('one-sided item held at Enlightened', held.stage, 8);
+eq('held item not burned', held.burnedAt, null);
+ok('held item keeps sides', JSON.stringify(held.sides) === '["reading"]');
+ok('held item still scheduled', SRS.isDue(held, held.dueAt + 1));
+const both = SRS.applyReview(held, 0, now, ['meaning']);
+eq('both sides cleared -> burns', both.stage, 9);
+ok('both sides recorded', JSON.stringify(both.sides) === '["reading","meaning"]');
+const legacy = SRS.applyReview({ stage: 8, dueAt: now, correct: 5, incorrect: 0, burnedAt: null }, 0, now, ['reading']);
+eq('state without sides counts as both (backward compatible)', legacy.stage, 9);
+const adv = SRS.applyReview({ stage: 7, dueAt: now, sides: ['meaning'] }, 0, now, ['meaning']);
+eq('one-sided item still advances to Enlightened', adv.stage, 8);
+const miss = SRS.applyReview(held, 1, now, []);
+ok('a miss lowers the stage but keeps sides', miss.stage < 8 && JSON.stringify(miss.sides) === '["reading"]');
+ok('newItem(sides) records the lesson side', JSON.stringify(SRS.newItem(now, ['reading']).sides) === '["reading"]');
+ok('newItem() without sides adds no field', !('sides' in SRS.newItem(now)));
+
 console.log(`srs: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

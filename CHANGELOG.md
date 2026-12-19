@@ -9,6 +9,10 @@
   so a reading-only item's meaning is never tested while it is set.
 
 ### Fixed
+- **One-sided study can't Burn an item.** Under a Reading-/Meaning-only filter
+  items still advance through Enlightened, but are held there until both sides
+  have been answered correctly at least once (Burned is never asked again).
+  Switch the filter back to Both and the next review lets them burn.
 - Starting a quiz now re-reads saved settings, and the Settings controls refresh
   when another tab changes them, so a just-changed question filter is never
   ignored by a tab that hadn't received the change yet.

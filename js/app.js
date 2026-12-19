@@ -554,11 +554,14 @@
 
   function resolveItem(rec) {
     quiz.finished.push(rec);
+    // Sides answered without error — under a one-sided filter only one side
+    // is asked, and SRS.applyReview won't burn an item until both are cleared.
+    const cleared = rec.item.questions.filter(q => !rec.erredTypes.has(q));
     if (quiz.mode === 'lesson') {
-      Progress.setItem(rec.item.id, SRS.newItem(now()));
+      Progress.setItem(rec.item.id, SRS.newItem(now(), cleared));
     } else if (quiz.mode === 'review') {
       const cur = stateOf(rec.item.id) || SRS.newItem(now());
-      Progress.setItem(rec.item.id, SRS.applyReview(cur, rec.incorrect, now()));
+      Progress.setItem(rec.item.id, SRS.applyReview(cur, rec.incorrect, now(), cleared));
     }
     // extra: no SRS change
   }

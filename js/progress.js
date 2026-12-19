@@ -29,9 +29,12 @@
 
   // Another tab wrote progress/settings: adopt it, so this tab's next save()
   // (which replaces the whole record) can't restore a stale snapshot over it.
+  const changeListeners = [];
   if (typeof addEventListener === 'function' && typeof window !== 'undefined') {
     window.addEventListener('storage', e => {
-      if (e.key === KEY || e.key === null) state = load();
+      if (e.key !== KEY && e.key !== null) return;
+      state = load();
+      changeListeners.forEach(fn => fn());
     });
   }
 
@@ -54,6 +57,12 @@
     },
     lifetime() { return state.lifetime; },
     reset() { state = { items: {}, settings: { ...DEFAULT_SETTINGS }, lifetime: { answered: 0, correct: 0 } }; save(); },
+    // Re-read localStorage now (every write is saved immediately, so storage is
+    // never older than memory): lets a quiz start from the latest settings even
+    // if another tab's `storage` event hasn't been delivered yet.
+    reload() { state = load(); },
+    // Called after another tab's write has been adopted (UI refresh hook).
+    onExternalChange(fn) { changeListeners.push(fn); },
     save,
   });
 })(typeof self !== 'undefined' ? self : this);

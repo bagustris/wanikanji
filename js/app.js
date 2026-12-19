@@ -274,6 +274,7 @@
   }
 
   function startQuiz(allItems, mode) {
+    Progress.reload(); // pick up a filter change made in another tab
     const { items, filtered } = applyQuestionFilter(allItems);
     if (!items.length) return;
     const perItem = {};
@@ -574,6 +575,13 @@
   // the item hours/days later.
   let lastMissedItems = [];
 
+  // Redrill is offered only when the current question filter leaves something
+  // to ask (a reading-only learner whose misses were all meanings has nothing).
+  function updateRedrillButton() {
+    const askable = applyQuestionFilter(lastMissedItems).items.length > 0;
+    $('btn-summary-redrill').classList.toggle('hidden', !askable);
+  }
+
   function finishQuiz() {
     const missed = quiz.finished.filter(r => r.erred);
     const correctItems = quiz.finished.filter(r => !r.erred);
@@ -590,7 +598,7 @@
     // shouldn't force a meaning question back into the redrill queue (and
     // vice versa), since that's a needless double drill of an already-known side.
     lastMissedItems = missed.map(r => ({ ...r.item, questions: [...r.erredTypes] }));
-    $('btn-summary-redrill').classList.toggle('hidden', lastMissedItems.length === 0);
+    updateRedrillButton();
     quiz = null;
   }
 
@@ -689,6 +697,13 @@
 
   function initSettings() {
     syncSettings();
+    // Another tab changed settings/progress: refresh the controls (and whatever
+    // depends on the question filter) instead of showing the old choice.
+    Progress.onExternalChange(() => {
+      syncSettings();
+      if (!$('screen-dashboard').classList.contains('hidden')) renderDashboard();
+      if (!$('screen-summary').classList.contains('hidden')) updateRedrillButton();
+    });
     const batchBtns = [...document.querySelectorAll('#setting-batch .segmented-btn')];
     function selectBatch(btn) {
       batchBtns.forEach(x => { x.classList.remove('active'); x.setAttribute('aria-checked', 'false'); });
@@ -991,7 +1006,8 @@
     $('quiz-continue').addEventListener('click', () => { if (quiz && quiz.awaitingContinue) advance(); });
     $('btn-summary-home').addEventListener('click', () => { show('dashboard'); renderDashboard(); });
     $('btn-summary-redrill').addEventListener('click', () => {
-      if (lastMissedItems.length) startQuiz(lastMissedItems, 'extra');
+      if (applyQuestionFilter(lastMissedItems).items.length) startQuiz(lastMissedItems, 'extra');
+      else updateRedrillButton();
     });
     document.querySelectorAll('.btn-quit-session').forEach(b =>
       b.addEventListener('click', () => { quiz = null; show('dashboard'); renderDashboard(); }));

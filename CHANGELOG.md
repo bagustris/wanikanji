@@ -8,6 +8,14 @@
   the SRS once the questions actually asked are answered; the filter is global,
   so a reading-only item's meaning is never tested while it is set.
 
+### Fixed
+- Starting a quiz now re-reads saved settings, and the Settings controls refresh
+  when another tab changes them, so a just-changed question filter is never
+  ignored by a tab that hadn't received the change yet.
+- The summary's Redrill button is hidden when the current question filter leaves
+  nothing to ask (e.g. Reading-only after a session whose misses were meanings),
+  instead of appearing to do nothing.
+
 ## 2026.12.14
 
 ### Added

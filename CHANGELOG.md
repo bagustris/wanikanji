@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Question-type filter now applies to lessons and scheduled reviews too**, so
+  a reading-only learner is never asked English meanings. An item advances in
+  the SRS once the questions actually asked are answered; the filter is global,
+  so a reading-only item's meaning is never tested while it is set.
+
+### Fixed
+- **One-sided study can't Burn an item.** Under a Reading-/Meaning-only filter
+  items still advance through Enlightened, but are held there until both sides
+  have been answered correctly at least once (Burned is never asked again).
+  Switch the filter back to Both and the next review lets them burn.
+- Starting a quiz now re-reads saved settings, and the Settings controls refresh
+  when another tab changes them, so a just-changed question filter is never
+  ignored by a tab that hadn't received the change yet.
+- The summary's Redrill button is hidden when the current question filter leaves
+  nothing to ask (e.g. Reading-only after a session whose misses were meanings),
+  instead of appearing to do nothing.
+
 ## 2026.12.14
 
 ### Added

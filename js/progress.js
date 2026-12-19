@@ -6,7 +6,7 @@
     showItemInfo: true,   // show example words + sentence after answering
     autoAdvance: false,   // advance automatically after a correct answer
     romajiInput: true,    // convert romaji -> hiragana in reading fields
-    questionFilter: 'both', // extra study / redrill asks: 'both' | 'reading' | 'meaning'
+    questionFilter: 'both', // which question types every quiz asks: 'both' | 'reading' | 'meaning'
     strictReadings: false, // grade readings only against the primary reading
     bypassSchedule: false, // treat all learned items as due (ignores SRS timing)
     batchSize: 5,         // items introduced per lesson batch
@@ -29,9 +29,12 @@
 
   // Another tab wrote progress/settings: adopt it, so this tab's next save()
   // (which replaces the whole record) can't restore a stale snapshot over it.
+  const changeListeners = [];
   if (typeof addEventListener === 'function' && typeof window !== 'undefined') {
     window.addEventListener('storage', e => {
-      if (e.key === KEY || e.key === null) state = load();
+      if (e.key !== KEY && e.key !== null) return;
+      state = load();
+      changeListeners.forEach(fn => fn());
     });
   }
 
@@ -54,6 +57,12 @@
     },
     lifetime() { return state.lifetime; },
     reset() { state = { items: {}, settings: { ...DEFAULT_SETTINGS }, lifetime: { answered: 0, correct: 0 } }; save(); },
+    // Re-read localStorage now (every write is saved immediately, so storage is
+    // never older than memory): lets a quiz start from the latest settings even
+    // if another tab's `storage` event hasn't been delivered yet.
+    reload() { state = load(); },
+    // Called after another tab's write has been adopted (UI refresh hook).
+    onExternalChange(fn) { changeListeners.push(fn); },
     save,
   });
 })(typeof self !== 'undefined' ? self : this);

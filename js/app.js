@@ -257,22 +257,25 @@
     return qtype === 'meaning' ? 2 : 3;
   }
 
-  // Extra study / redrill only: restrict to one question type. Lessons and
-  // scheduled reviews always ask both, since an item only advances in the SRS
-  // once both sides are cleared. Items left with no questions are dropped; if
-  // that would leave nothing to ask (a redrill after the setting changed), the
-  // list is kept unfiltered so the button never silently does nothing.
-  function applyQuestionFilter(items, mode) {
+  // Restrict every quiz (lessons, reviews, extra study, redrill) to one
+  // question type, e.g. reading-only for learners who don't read English.
+  // An item's SRS state advances once all the questions *asked* are cleared,
+  // so a reading-only review still schedules normally. Items left with no
+  // questions are dropped. Never falls back to the excluded type (a
+  // reading-only learner must not suddenly get meanings): a redrill whose
+  // misses were all on the other side simply has nothing to ask.
+  function applyQuestionFilter(items) {
     const f = Progress.settings().questionFilter;
-    if (mode !== 'extra' || (f !== 'reading' && f !== 'meaning')) return { items, filtered: false };
+    if (f !== 'reading' && f !== 'meaning') return { items, filtered: false };
     const kept = items
       .map(it => ({ ...it, questions: it.questions.filter(q => q === f) }))
       .filter(it => it.questions.length);
-    return kept.length ? { items: kept, filtered: true } : { items, filtered: false };
+    return { items: kept, filtered: true };
   }
 
   function startQuiz(allItems, mode) {
-    const { items, filtered } = applyQuestionFilter(allItems, mode);
+    Progress.reload(); // pick up a filter change made in another tab
+    const { items, filtered } = applyQuestionFilter(allItems);
     if (!items.length) return;
     const perItem = {};
     const tiers = [[], [], [], []];
@@ -551,11 +554,14 @@
 
   function resolveItem(rec) {
     quiz.finished.push(rec);
+    // Sides answered without error — under a one-sided filter only one side
+    // is asked, and SRS.applyReview won't burn an item until both are cleared.
+    const cleared = rec.item.questions.filter(q => !rec.erredTypes.has(q));
     if (quiz.mode === 'lesson') {
-      Progress.setItem(rec.item.id, SRS.newItem(now()));
+      Progress.setItem(rec.item.id, SRS.newItem(now(), cleared));
     } else if (quiz.mode === 'review') {
       const cur = stateOf(rec.item.id) || SRS.newItem(now());
-      Progress.setItem(rec.item.id, SRS.applyReview(cur, rec.incorrect, now()));
+      Progress.setItem(rec.item.id, SRS.applyReview(cur, rec.incorrect, now(), cleared));
     }
     // extra: no SRS change
   }
@@ -571,6 +577,13 @@
   // typed-input trainer, and doesn't need to wait for the SRS to re-queue
   // the item hours/days later.
   let lastMissedItems = [];
+
+  // Redrill is offered only when the current question filter leaves something
+  // to ask (a reading-only learner whose misses were all meanings has nothing).
+  function updateRedrillButton() {
+    const askable = applyQuestionFilter(lastMissedItems).items.length > 0;
+    $('btn-summary-redrill').classList.toggle('hidden', !askable);
+  }
 
   function finishQuiz() {
     const missed = quiz.finished.filter(r => r.erred);
@@ -588,7 +601,7 @@
     // shouldn't force a meaning question back into the redrill queue (and
     // vice versa), since that's a needless double drill of an already-known side.
     lastMissedItems = missed.map(r => ({ ...r.item, questions: [...r.erredTypes] }));
-    $('btn-summary-redrill').classList.toggle('hidden', lastMissedItems.length === 0);
+    updateRedrillButton();
     quiz = null;
   }
 
@@ -600,7 +613,7 @@
   // same item land in different queue blocks (see startQuiz), so showing
   // the meaning right after a correct *reading* answer would hand the
   // learner that item's still-pending meaning question, and vice versa.
-  // In filtered extra study the other side is never asked, so it is never
+  // In a filtered session the other side is never asked, so it is never
   // revealed either.
   // Returns whether the panel ended up with real content (vs. just the
   // "no examples" placeholder), so callers can size a hold time around it.
@@ -687,6 +700,13 @@
 
   function initSettings() {
     syncSettings();
+    // Another tab changed settings/progress: refresh the controls (and whatever
+    // depends on the question filter) instead of showing the old choice.
+    Progress.onExternalChange(() => {
+      syncSettings();
+      if (!$('screen-dashboard').classList.contains('hidden')) renderDashboard();
+      if (!$('screen-summary').classList.contains('hidden')) updateRedrillButton();
+    });
     const batchBtns = [...document.querySelectorAll('#setting-batch .segmented-btn')];
     function selectBatch(btn) {
       batchBtns.forEach(x => { x.classList.remove('active'); x.setAttribute('aria-checked', 'false'); });
@@ -989,7 +1009,8 @@
     $('quiz-continue').addEventListener('click', () => { if (quiz && quiz.awaitingContinue) advance(); });
     $('btn-summary-home').addEventListener('click', () => { show('dashboard'); renderDashboard(); });
     $('btn-summary-redrill').addEventListener('click', () => {
-      if (lastMissedItems.length) startQuiz(lastMissedItems, 'extra');
+      if (applyQuestionFilter(lastMissedItems).items.length) startQuiz(lastMissedItems, 'extra');
+      else updateRedrillButton();
     });
     document.querySelectorAll('.btn-quit-session').forEach(b =>
       b.addEventListener('click', () => { quiz = null; show('dashboard'); renderDashboard(); }));

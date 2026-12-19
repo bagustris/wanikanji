@@ -131,7 +131,7 @@ included) and is the only accepted answer for that prompt — see **Grading**.
 WaniKani's base intervals (4h, 8h, 1d, 2d, 1w, 2w, 1mo, 4mo) and incorrect-answer
 penalty (`ceil(incorrect/2) * penalty`, penalty 2 at/above Guru else 1). Kanji
 and vocab items both have two subjects per review (meaning + reading) and
-only advance once both are cleared in that session. Progression: a level is
+only advance once every question *asked* is cleared in that session — both by default, but the global `questionFilter` setting (reading / meaning) applies to lessons and reviews too, so an item can advance on one side alone — except into Burned: each item state records the `sides` cleared so far (a state without it counts as both), and `SRS.applyReview` holds a one-sided item at Enlightened until both sides have been cleared. Progression: a level is
 passed (unlocking the next level's kanji) once 90% of its kanji reach Guru —
 vocab and radicals don't gate it. The dashboard can also jump ahead
 (`unlockedLevel` setting: levels up to it are open without passing the previous

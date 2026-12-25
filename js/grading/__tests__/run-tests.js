@@ -80,6 +80,24 @@ ok('wrong-type: romaji guess in meaning q is not', !G.isWrongType('meaning', 'me
 ok('wrong-type: plain wrong meaning is not', !G.isWrongType('meaning', 'cat', 'cあt', ['dog']));
 ok('wrong-type: correct meaning is never wrong-type', !G.isWrongType('meaning', 'ten', 'てん', ['ten']));
 
+// --- bracketed notes in a gloss are optional ---
+const okMeaning = (input, gloss) => G.gradeMeaning(input, [gloss]).correct;
+ok('note: name without it', okMeaning('nakagawa', 'Nakagawa (surname)'));
+ok('note: name with it', okMeaning('Nakagawa (surname)', 'Nakagawa (surname)'));
+ok('note: name with it, no brackets', okMeaning('nakagawa surname', 'Nakagawa (surname)'));
+ok('note: another name is still wrong', !okMeaning('nakamura', 'Nakagawa (surname)'));
+ok('note: the note alone is wrong', !okMeaning('surname', 'Nakagawa (surname)'));
+ok('note: leading', okMeaning('milk', "(cow's) milk"));
+ok('note: middle', okMeaning('keep waiting', 'keep (a person) waiting'));
+ok('note: optional suffix', okMeaning('emotion', 'emotion(s)') && okMeaning('emotions', 'emotion(s)'));
+// data.js splits glosses on commas, which can cut a note in half
+ok('note: cut off at the end', okMeaning('take off', 'take off (clothes'));
+ok('note: cut off at the start', okMeaning('presence', 'personal) presence'));
+ok('note: slash inside', okMeaning('shell', 'shell (of a turtle/crab)'));
+ok('note: negation is required', !okMeaning('always', '(not) always') && !okMeaning('possibly', '(cannot) possibly'));
+ok('note: negation in full', okMeaning('not always', '(not) always') && okMeaning('cannot possibly', '(cannot) possibly'));
+ok('note: nothing but a note', okMeaning('place name use', '(place name use)') && !okMeaning('x', '(place name use)'));
+
 // --- levenshtein sanity ---
 ok('lev equal', G.levenshtein('abc', 'abc') === 0);
 ok('lev one sub', G.levenshtein('abc', 'abd') === 1);

@@ -29,6 +29,7 @@ node js/kana/__tests__/run-tests.js       # romaji -> hiragana
 node js/grading/__tests__/run-tests.js    # reading + meaning matching
 node js/srs/__tests__/run-tests.js        # SRS stages / intervals / penalty
 node js/speech/__tests__/run-tests.js     # ASR transcript normalization
+node js/progress/__tests__/run-tests.js   # localStorage save/reload
 node tools/__tests__/furigana-tests.js    # build-time context/furigana derivation
 node tools/__tests__/kun-readings-tests.js  # kun okurigana / primary readings
 ```

@@ -560,8 +560,10 @@
     if (quiz.mode === 'lesson') {
       Progress.setItem(rec.item.id, SRS.newItem(now(), cleared));
     } else if (quiz.mode === 'review') {
-      const cur = stateOf(rec.item.id) || SRS.newItem(now());
-      Progress.setItem(rec.item.id, SRS.applyReview(cur, rec.incorrect, now(), cleared));
+      // No state means progress was reset mid-review (here or in another tab):
+      // drop the result rather than bring the item back.
+      const cur = stateOf(rec.item.id);
+      if (cur) Progress.setItem(rec.item.id, SRS.applyReview(cur, rec.incorrect, now(), cleared));
     }
     // extra: no SRS change
   }
@@ -696,16 +698,16 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-checked', on);
     });
+    updateRedrillButton(); // depends on the question filter
   }
 
   function initSettings() {
     syncSettings();
-    // Another tab changed settings/progress: refresh the controls (and whatever
-    // depends on the question filter) instead of showing the old choice.
+    // Another tab changed settings/progress: refresh the controls instead of
+    // showing the old choice.
     Progress.onExternalChange(() => {
       syncSettings();
       if (!$('screen-dashboard').classList.contains('hidden')) renderDashboard();
-      if (!$('screen-summary').classList.contains('hidden')) updateRedrillButton();
     });
     const batchBtns = [...document.querySelectorAll('#setting-batch .segmented-btn')];
     function selectBatch(btn) {

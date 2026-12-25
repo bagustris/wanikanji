@@ -18,7 +18,13 @@
   ignored by a tab that hadn't received the change yet.
 - The summary's Redrill button is hidden when the current question filter leaves
   nothing to ask (e.g. Reading-only after a session whose misses were meanings),
-  instead of appearing to do nothing.
+  instead of appearing to do nothing. It also updates when the filter is changed
+  from Settings while the summary is showing.
+- Starting a quiz no longer discards the session's progress and settings when
+  the browser can't save them (storage blocked or full).
+- Resetting progress in the middle of a review no longer brings back the items
+  answered afterwards.
+- Bumped the offline cache version so updated scripts are installed together.
 
 ## 2026.12.14
 

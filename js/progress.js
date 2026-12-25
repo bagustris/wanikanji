@@ -26,6 +26,8 @@
   }
 
   let state = load();
+  // True while memory holds changes storage doesn't (blocked or over quota).
+  let unsaved = false;
 
   // Another tab wrote progress/settings: adopt it, so this tab's next save()
   // (which replaces the whole record) can't restore a stale snapshot over it.
@@ -34,12 +36,16 @@
     window.addEventListener('storage', e => {
       if (e.key !== KEY && e.key !== null) return;
       state = load();
+      unsaved = false;
       changeListeners.forEach(fn => fn());
     });
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* quota */ }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      unsaved = false;
+    } catch (e) { unsaved = true; /* blocked or over quota: carry on in memory */ }
   }
 
   return (root.Progress = {
@@ -57,10 +63,11 @@
     },
     lifetime() { return state.lifetime; },
     reset() { state = { items: {}, settings: { ...DEFAULT_SETTINGS }, lifetime: { answered: 0, correct: 0 } }; save(); },
-    // Re-read localStorage now (every write is saved immediately, so storage is
-    // never older than memory): lets a quiz start from the latest settings even
-    // if another tab's `storage` event hasn't been delivered yet.
-    reload() { state = load(); },
+    // Re-read localStorage now: lets a quiz start from the latest settings even
+    // if another tab's `storage` event hasn't been delivered yet. Skipped when
+    // the last save failed, since storage is then older than memory and
+    // reloading would discard this session's progress.
+    reload() { if (!unsaved) state = load(); },
     // Called after another tab's write has been adopted (UI refresh hook).
     onExternalChange(fn) { changeListeners.push(fn); },
     save,

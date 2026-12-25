@@ -27,6 +27,7 @@ Run tests (Node built-ins only, no test framework/runner installed):
 ```bash
 node js/kana/__tests__/run-tests.js       # romaji -> hiragana
 node js/grading/__tests__/run-tests.js    # reading + meaning matching
+node js/data/__tests__/run-tests.js       # vocab items + meaning aliases
 node js/srs/__tests__/run-tests.js        # SRS stages / intervals / penalty
 node js/speech/__tests__/run-tests.js     # ASR transcript normalization
 node js/progress/__tests__/run-tests.js   # localStorage save/reload

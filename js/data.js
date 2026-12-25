@@ -16,7 +16,38 @@
   // Extra accepted meanings beyond the source gloss (e.g. plural/singular
   // phrasing the grader's fuzz matching won't bridge on its own).
   const VOCAB_MEANING_ALIASES = {
-    '三人': ['three people', 'three persons'],
+    // Plural glosses for words that just as well mean one person.
+    '善人': ['good person'],
+    '年寄り': ['elderly person'],
+    '庶民': ['common person'],
+    // Object counters: glossed by the counter's definition ("3 (flat
+    // objects)"), but the natural answer names what is being counted.
+    '一枚': ['one sheet'],
+    '三枚': ['3 sheets'],
+    '二枚目': ['second sheet'],
+    '何枚': ['how many sheets'],
+    '一個': ['one item', 'one object', 'one thing'],
+    '何個': ['how many items', 'how many objects', 'how many things'],
+    '一冊': ['one book', 'one volume'],
+    '一杯': ['a cup', 'one cup', 'one glass'],
+    '二杯': ['two glasses'],
+    '一度': ['one time'],
+    // Size words: the gloss picks one of big/large, small/little or
+    // quantity/amount. Listed per word, not as a grader-wide synonym, so
+    // fixed names (北斗 "the Big Dipper") stay exact.
+    '大木': ['big tree'],
+    '大きい': ['large'],
+    '小さい': ['little'],
+    '大皿': ['big plate'],
+    '大差': ['big difference', 'large difference'],
+    '大仏': ['big statue of Buddha', 'great Buddha'],
+    '多量': ['large amount', 'big quantity', 'big amount'],
+    '多数': ['large number'],
+    '少量': ['small amount'],
+    '少し': ['small amount'],
+    '少々': ['small amount'],
+    '幼子': ['small child'],
+    '巨岩': ['giant rock'],
     // River/stream direction + bed compounds: the source glosses are
     // descriptive phrases, but the one-word English equivalents are what a
     // learner naturally types.
@@ -37,6 +68,9 @@
     VOCAB_MEANING_ALIASES[kj + 'つ'] = [en, String(n)].flatMap(x =>
       [x, ...['thing', 'things', 'object', 'objects', 'item', 'items', 'piece', 'pieces']
         .map(c => x + ' ' + c)]);
+    // People counters (三人, 五人, ...): glossed "5 people", so accept
+    // "persons" too. The grader already treats "five" and "5" alike.
+    if (n > 1) VOCAB_MEANING_ALIASES[kj + '人'] = [`${n} persons`];
   }
 
   const Data = {

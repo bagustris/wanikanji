@@ -44,6 +44,7 @@
     kanji: [],          // raw kanji records
     items: [],          // unified item list (kanji only)
     byId: {},           // id -> item
+    _kanjiByLevel: {},   // level -> kanji items
     radicalByName: {},   // name -> radical record (glyph/name/uncertain)
 
     async load() {
@@ -62,6 +63,7 @@
       this.items = [];
       this.byId = {};
       this.radicalByName = {};
+      this._kanjiByLevel = {};
 
       for (const r of this.radicals) {
         this.radicalByName[r.name] = {
@@ -92,6 +94,7 @@
         };
         this.items.push(item);
         this.byId[item.id] = item;
+        (this._kanjiByLevel[item.level] = this._kanjiByLevel[item.level] || []).push(item);
       }
     },
 
@@ -145,7 +148,8 @@
       return [...set].sort((a, b) => a - b);
     },
 
-    kanjiInLevel(lvl) { return this.items.filter(i => i.type === 'kanji' && i.level === lvl); },
+    // Indexed: the dashboard asks for this once per item when gating lessons.
+    kanjiInLevel(lvl) { return this._kanjiByLevel[lvl] || []; },
 
     // A kanji's component radicals (resolved by name), for display only.
     radicalItemsFor(kanjiItem) {

@@ -18,6 +18,9 @@
     8: { name: 'Enlightened', interval: 2879 * HOUR },      // ~4 months
     9: { name: 'Burned', interval: null },
   };
+  // Levels 1-2 use WaniKani's accelerated Apprentice waits, so a beginner
+  // isn't stuck for days on a handful of kanji. Guru and up are unchanged.
+  const FAST_INTERVALS = { 1: 2 * HOUR, 2: 4 * HOUR, 3: 8 * HOUR, 4: 23 * HOUR };
   const MIN_STAGE = 1;
   const MAX_STAGE = 9;
   const GURU = 5;
@@ -25,6 +28,18 @@
   function stageName(stage) { return (STAGES[stage] || {}).name || '—'; }
   function isGuru(stage) { return stage >= GURU; }
   function isBurned(stage) { return stage >= MAX_STAGE; }
+  function isFastLevel(level) { return level <= 2; }
+
+  // Once an item has reached Guru it stays passed, even if it later drops, so
+  // a level that was passed can't lock again. A stage at Guru also counts:
+  // states saved before the `passed` flag existed don't carry it.
+  function hasPassed(state) { return !!state && (!!state.passed || isGuru(state.stage)); }
+
+  // 0..1 progress toward Guru, so the level bar moves on every stage gained.
+  function guruProgress(state) {
+    if (!state) return 0;
+    return hasPassed(state) ? 1 : state.stage / GURU;
+  }
 
   // Categorise for dashboard counts.
   function category(stage) {
@@ -60,10 +75,36 @@
 
   // Given a new stage and the current time (ms), return the next due timestamp.
   // Burned items return null (never scheduled again).
-  function nextDueAt(stage, nowMs, streak) {
+  // `fast`: use the accelerated waits (see isFastLevel).
+  function nextDueAt(stage, nowMs, streak, fast) {
     const s = STAGES[stage];
     if (!s || s.interval == null) return null;
-    return nowMs + s.interval * streakMultiplier(streak);
+    const interval = (fast && FAST_INTERVALS[stage]) || s.interval;
+    return nowMs + interval * streakMultiplier(streak);
+  }
+
+  // Whether a correct Extra Study answer counts as a review: the item is due,
+  // or at least half its wait is over. Answering again right away doesn't
+  // count, since that shows short-term memory rather than retention; nor does
+  // answering soon after a practice miss, which showed the answer.
+  function canCredit(state, nowMs, fast) {
+    if (!state || state.dueAt == null || isBurned(state.stage)) return false;
+    const wait = nextDueAt(state.stage, 0, state.streak, fast);
+    if (state.missedAt && nowMs - state.missedAt < wait / 2) return false;
+    return state.dueAt - nowMs <= wait / 2;
+  }
+
+  // A miss in Extra Study or a redrill: no penalty, only remembered for
+  // canCredit. The next review clears it.
+  function practiceMiss(state, nowMs) { return { ...state, missedAt: nowMs }; }
+
+  // New state for a correct Extra Study answer, or null when it earns nothing.
+  // Credit must gain a stage: an item held at Enlightened by a one-sided
+  // filter would otherwise only have its review pushed further away.
+  function creditPractice(state, nowMs, askedCleared, fast) {
+    if (!canCredit(state, nowMs, fast)) return null;
+    const next = applyReview(state, 0, nowMs, askedCleared, fast);
+    return next.stage > state.stage ? next : null;
   }
 
   const SIDES = ['reading', 'meaning'];
@@ -78,7 +119,7 @@
   // Burned is never scheduled again, so promotion into it is held at
   // Enlightened until both sides have been cleared at least once — a
   // one-sided learner still advances everywhere else.
-  function applyReview(state, incorrect, nowMs, askedCleared) {
+  function applyReview(state, incorrect, nowMs, askedCleared, fast) {
     const cur = state.stage || 1;
     let ns = nextStage(cur, incorrect);
     let sides = state.sides;
@@ -87,22 +128,24 @@
     }
     if (ns === MAX_STAGE && sides && !SIDES.every(q => sides.includes(q))) ns = MAX_STAGE - 1;
     const streak = incorrect <= 0 ? (state.streak || 0) + 1 : 0;
+    const { missedAt, ...rest } = state; // cleared by a review, see practiceMiss
     return {
-      ...state,
+      ...rest,
       stage: ns,
       streak,
-      dueAt: nextDueAt(ns, nowMs, streak),
+      dueAt: nextDueAt(ns, nowMs, streak, fast),
       correct: (state.correct || 0) + (incorrect <= 0 ? 1 : 0),
       incorrect: (state.incorrect || 0) + (incorrect > 0 ? 1 : 0),
       burnedAt: isBurned(ns) ? nowMs : state.burnedAt || null,
       ...(sides ? { sides } : {}),
+      ...(hasPassed(state) || isGuru(ns) ? { passed: true } : {}),
     };
   }
 
   // Fresh state for a newly-learned item.
   // `sides` (optional): question types cleared in the lesson, see applyReview.
-  function newItem(nowMs, sides) {
-    return { stage: 1, dueAt: nextDueAt(1, nowMs, 0), correct: 0, incorrect: 0, streak: 0, burnedAt: null,
+  function newItem(nowMs, sides, fast) {
+    return { stage: 1, dueAt: nextDueAt(1, nowMs, 0, fast), correct: 0, incorrect: 0, streak: 0, burnedAt: null,
       ...(sides ? { sides: [...sides] } : {}) };
   }
 
@@ -112,7 +155,7 @@
 
   return {
     STAGES, GURU, MAX_STAGE, MIN_STAGE,
-    stageName, isGuru, isBurned, category,
+    stageName, isGuru, isBurned, isFastLevel, hasPassed, guruProgress, canCredit, practiceMiss, creditPractice, category,
     nextStage, nextDueAt, streakMultiplier, applyReview, newItem, isDue,
   };
 });

@@ -21,13 +21,13 @@
   // ---- unlock / progress helpers ----
   const stateOf = (id) => Progress.getItem(id);
   const isLearned = (id) => Progress.hasItem(id);
-  const stageOf = (id) => { const s = stateOf(id); return s ? s.stage : 0; };
 
+  // A kanji counts from the first time it reaches Guru (see SRS.hasPassed), so
+  // a passed level stays passed.
+  const passedKanji = (lvl) => Data.kanjiInLevel(lvl).filter(k => SRS.hasPassed(stateOf(k.id))).length;
+  const kanjiNeeded = (lvl) => Math.ceil(Data.kanjiInLevel(lvl).length * 0.9);
   function levelPassed(lvl) {
-    const ks = Data.kanjiInLevel(lvl);
-    if (!ks.length) return false;
-    const guru = ks.filter(k => stageOf(k.id) >= SRS.GURU).length;
-    return guru / ks.length >= 0.9;
+    return Data.kanjiInLevel(lvl).length > 0 && passedKanji(lvl) >= kanjiNeeded(lvl);
   }
   // A level is open if it was jumped to (unlockedLevel) or the previous one
   // is passed; jumping never fakes SRS state for the skipped levels.
@@ -42,9 +42,15 @@
   }
   function availableLessons() {
     const focus = Progress.settings().lessonLevel;
+    // Kanji of the level being worked on come first, ahead of vocab left over
+    // from earlier levels, because only kanji move the learner up a level.
+    // After a jump that's the level jumped to or later, not a skipped one.
+    const open = Data.levels().filter(l => levelUnlocked(l) && !levelPassed(l));
+    const current = open.find(l => l >= Progress.settings().unlockedLevel) || open[0];
+    const rank = i => (i.type === 'kanji' && i.level === current ? 0 : i.level);
     return Data.items
       .filter(i => !isLearned(i.id) && prereqMet(i) && (focus == null || i.level === focus))
-      .sort((a, b) => a.level - b.level);
+      .sort((a, b) => rank(a) - rank(b));
   }
   function dueReviews(t) {
     // Bypass mode: every learned, non-burned item counts as due (ignores SRS
@@ -97,7 +103,9 @@
     const shownLevels = allLevels.filter(l => levelUnlocked(l) || l === firstLocked);
     $('level-progress').innerHTML = shownLevels.map(lvl => {
       const ks = Data.kanjiInLevel(lvl);
-      const kGuru = ks.filter(k => stageOf(k.id) >= SRS.GURU).length;
+      const kGuru = passedKanji(lvl);
+      // Partial credit for kanji still on their way to Guru.
+      const progress = ks.reduce((sum, k) => sum + SRS.guruProgress(stateOf(k.id)), 0);
       const unlocked = levelUnlocked(lvl);
       const passed = levelPassed(lvl);
       const status = passed ? '✓ passed' : unlocked ? 'in progress' : '🔒 locked';
@@ -108,8 +116,8 @@
         <div class="level-row-head"><strong>Level ${lvl}</strong><span class="level-row-status"><span class="${unlocked ? '' : 'locked'}">${status}</span>${action}</span></div>
         <div class="level-bars">
           <div class="level-bar">
-            <div class="level-bar-track"><div class="level-bar-fill fill-kanji" style="width:${pct(kGuru, ks.length)}%"></div></div>
-            <div class="level-bar-label"><span>Kanji</span><span>${kGuru}/${ks.length}</span></div>
+            <div class="level-bar-track"><div class="level-bar-fill fill-kanji-partial" style="width:${pct(progress, ks.length)}%"></div><div class="level-bar-fill fill-kanji" style="width:${pct(kGuru, ks.length)}%"></div></div>
+            <div class="level-bar-label"><span>Kanji at Guru${passed ? '' : ` (${kanjiNeeded(lvl)} to pass)`}</span><span>${kGuru}/${ks.length}</span></div>
           </div>
         </div>
       </div>`;
@@ -127,7 +135,7 @@
       const upcoming = Data.items.map(i => stateOf(i.id)).filter(s => s && s.dueAt && s.dueAt > t);
       if (upcoming.length) {
         const next = Math.min(...upcoming.map(s => s.dueAt));
-        $('next-review-hint').textContent = `Next review ${relTime(next - t)}. Use Extra Study to practice now.`;
+        $('next-review-hint').textContent = `Next review ${relTime(next - t)}. Extra Study counts from halfway through an item's wait.`;
       } else if (active.length === 0) {
         $('next-review-hint').textContent = 'Start with Lessons to learn your first kanji.';
       } else {
@@ -235,7 +243,7 @@
 
   // ============================ QUIZ ENGINE ============================
   // Shared by lessons-quiz, reviews, extra study.
-  // mode: 'lesson' | 'review' | 'extra'
+  // mode: 'lesson' | 'review' | 'extra' | 'redrill'
   let quiz = null;
 
   function shuffle(arr) {
@@ -286,9 +294,19 @@
       }
     }
     const queue = tiers.flatMap(shuffle);
-    quiz = { queue, perItem, mode, filtered, total: queue.length, done: 0, finished: [], answeredCorrect: 0, answeredWrong: 0, qToken: 0 };
+    quiz = { queue, perItem, mode, filtered, total: queue.length, done: 0, finished: [], answeredCorrect: 0, answeredWrong: 0, credited: 0, qToken: 0 };
     show('quiz');
     nextQuestion();
+  }
+
+  // Practice sessions don't touch the lifetime answer stats.
+  function isPractice() { return quiz.mode === 'extra' || quiz.mode === 'redrill'; }
+
+  function recordMiss(id) {
+    if (!isPractice()) return Progress.recordAnswer(false);
+    // Saved at once, so quitting the session doesn't lose it.
+    const s = stateOf(id);
+    if (s) Progress.setItem(id, SRS.practiceMiss(s, now()));
   }
 
   function currentItem() { return quiz.perItem[quiz.queue[0].id].item; }
@@ -475,7 +493,7 @@
       $('quiz-feedback').textContent = result.exact === false ? '正解！ (close enough)' : '正解！ Correct';
       $('quiz-feedback').className = 'quiz-feedback correct';
       quiz.answeredCorrect++;
-      if (quiz.mode !== 'extra') Progress.recordAnswer(true);
+      if (!isPractice()) Progress.recordAnswer(true);
       rec.remaining.delete(q.qtype);
       quiz.queue.shift();
       quiz.done++;
@@ -504,7 +522,7 @@
       rec.erred = true;
       rec.erredTypes.add(q.qtype);
       quiz.answeredWrong++;
-      if (quiz.mode !== 'extra') Progress.recordAnswer(false);
+      recordMiss(rec.item.id);
       setTimeout(() => input.classList.remove('shake'), 300);
       input.select();
     }
@@ -539,7 +557,7 @@
     rec.erred = true;
     rec.erredTypes.add(q.qtype);
     rec.incorrect++;
-    if (quiz.mode !== 'extra') Progress.recordAnswer(false);
+    recordMiss(rec.item.id);
     $('quiz-feedback').textContent = `Answer: ${answer}`;
     $('quiz-feedback').className = 'quiz-feedback incorrect';
     rec.remaining.delete(q.qtype);
@@ -557,15 +575,21 @@
     // Sides answered without error — under a one-sided filter only one side
     // is asked, and SRS.applyReview won't burn an item until both are cleared.
     const cleared = rec.item.questions.filter(q => !rec.erredTypes.has(q));
+    const fast = SRS.isFastLevel(rec.item.level);
     if (quiz.mode === 'lesson') {
-      Progress.setItem(rec.item.id, SRS.newItem(now(), cleared));
+      Progress.setItem(rec.item.id, SRS.newItem(now(), cleared, fast));
     } else if (quiz.mode === 'review') {
       // No state means progress was reset mid-review (here or in another tab):
       // drop the result rather than bring the item back.
       const cur = stateOf(rec.item.id);
-      if (cur) Progress.setItem(rec.item.id, SRS.applyReview(cur, rec.incorrect, now(), cleared));
+      if (cur) Progress.setItem(rec.item.id, SRS.applyReview(cur, rec.incorrect, now(), cleared, fast));
+    } else if (quiz.mode === 'extra' && !rec.erred) {
+      // Extra Study can only help: a correct answer counts as a review once the
+      // item is far enough into its wait, a miss changes nothing.
+      const next = SRS.creditPractice(stateOf(rec.item.id), now(), cleared, fast);
+      if (next) { Progress.setItem(rec.item.id, next); quiz.credited++; }
     }
-    // extra: no SRS change
+    // redrill: no SRS change (the answer was shown a moment ago)
   }
 
   function advance() {
@@ -591,12 +615,13 @@
     const missed = quiz.finished.filter(r => r.erred);
     const correctItems = quiz.finished.filter(r => !r.erred);
     show('summary');
-    const titleMap = { lesson: 'レッスン完了！', review: '復習完了！', extra: '練習完了！' };
+    const titleMap = { lesson: 'レッスン完了！', review: '復習完了！', extra: '練習完了！', redrill: '練習完了！' };
     $('summary-title').innerHTML = `${titleMap[quiz.mode]}<span>Session complete</span>`;
     $('summary-stats').innerHTML =
       `<div class="summary-stat"><strong>${quiz.finished.length}</strong><span>Items</span></div>
        <div class="summary-stat"><strong style="color:var(--correct)">${correctItems.length}</strong><span>No errors</span></div>
-       <div class="summary-stat"><strong style="color:var(--incorrect)">${missed.length}</strong><span>Had errors</span></div>`;
+       <div class="summary-stat"><strong style="color:var(--incorrect)">${missed.length}</strong><span>Had errors</span></div>`
+      + (quiz.mode === 'extra' ? `<div class="summary-stat"><strong>${quiz.credited}</strong><span>Counted as reviews</span></div>` : '');
     $('summary-items').innerHTML = quiz.finished.map(r =>
       `<span class="summary-chip ${r.erred ? 'missed' : ''}">${r.item.glyph}</span>`).join('');
     // Redrill only the side(s) actually missed — an item erred on reading
@@ -1011,7 +1036,7 @@
     $('quiz-continue').addEventListener('click', () => { if (quiz && quiz.awaitingContinue) advance(); });
     $('btn-summary-home').addEventListener('click', () => { show('dashboard'); renderDashboard(); });
     $('btn-summary-redrill').addEventListener('click', () => {
-      if (applyQuestionFilter(lastMissedItems).items.length) startQuiz(lastMissedItems, 'extra');
+      if (applyQuestionFilter(lastMissedItems).items.length) startQuiz(lastMissedItems, 'redrill');
       else updateRedrillButton();
     });
     document.querySelectorAll('.btn-quit-session').forEach(b =>

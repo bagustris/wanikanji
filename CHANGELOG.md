@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+- **Faster leveling**, closer to WaniKani:
+  - Levels 1–2 use WaniKani's shorter first waits (2h, 4h, 8h, 1 day). Items
+    already waiting switch over at their next review.
+  - Extra Study counts: a correct answer is a review once at least half of the
+    item's wait is over. Misses there still cost
+    nothing, but the item then needs another half wait before it can count.
+  - A passed level stays passed, even if some of its kanji later drop.
+  - A new level's kanji are taught before vocab left over from earlier levels.
+  - The level bar also shows progress before Guru, and how many kanji are needed
+    to pass.
+
 ### Changed
 - **Question-type filter now applies to lessons and scheduled reviews too**, so
   a reading-only learner is never asked English meanings. An item advances in

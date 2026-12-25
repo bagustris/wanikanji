@@ -125,6 +125,19 @@
   ]);
   const COUNTABLE_QUALIFIER_RE = /^\s*(.*?)\s*\(\s*(things?|pieces?)\s*\)\s*$/i;
 
+  // Drop bracketed notes: "Nakagawa (surname)" -> "Nakagawa ". Splitting on
+  // commas/slashes can cut a note in half, so an unclosed "(..." at the end or
+  // an unopened "...)" at the start goes too. A negation is part of the
+  // meaning, not a note: "(not) always" must never accept "always".
+  function withoutNotes(part) {
+    const s = String(part);
+    if (/\([^()]*\b(not|cannot)\b/i.test(s)) return s;
+    return s
+      .replace(/\([^()]*\)/g, ' ')
+      .replace(/\([^()]*$/, ' ')
+      .replace(/^[^()]*\)/, ' ');
+  }
+
   function meaningVariants(part) {
     const norm = normalizeMeaning(part);
     if (!norm) return [];
@@ -140,7 +153,7 @@
         `${base} pieces`
       ])];
     }
-    return [norm];
+    return [...new Set([norm, normalizeMeaning(withoutNotes(part))])].filter(Boolean);
   }
 
   // Grade a meaning. accepted: array of accepted meaning strings.

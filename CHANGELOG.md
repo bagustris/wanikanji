@@ -9,6 +9,10 @@
   so a reading-only item's meaning is never tested while it is set.
 
 ### Fixed
+- **Bracketed notes in a meaning are now optional**: 中川 accepts "nakagawa" as
+  well as "Nakagawa (surname)", 牛乳 accepts "milk" for "(cow's) milk", and so on
+  for every word with such a note. Negations still count: 必ずしも needs
+  "not always".
 - **One-sided study can't Burn an item.** Under a Reading-/Meaning-only filter
   items still advance through Enlightened, but are held there until both sides
   have been answered correctly at least once (Burned is never asked again).

@@ -154,7 +154,9 @@ between digits, which is a thousands separator ("100,000 yen" is one answer,
 not "100" and "000 yen"). Spelled-out numbers and digits are interchangeable
 ("seventeen" = "17", "seven times" = "7 times", "third" = "3rd") because the
 glosses use both forms inconsistently; typo tolerance deliberately stops at
-the numbers themselves, so "9 hours" is not accepted for "8 hours".
+the numbers themselves, so "9 hours" is not accepted for "8 hours". Bracketed
+notes are optional ("Nakagawa (surname)" accepts "nakagawa"), except negations
+("(not) always").
 
 Readings: exact hiragana match (romaji is converted via `kana.js` first)
 against a list **the prompt decides** — see `readingPrompt()` in `app.js`:

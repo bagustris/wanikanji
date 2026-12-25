@@ -188,13 +188,15 @@
   // okurigana the stem needs, so render them dictionary-style with "・" at the
   // okurigana boundary (ただ・しい) and never teach a naked stem. `perStem`
   // caps how many forms of one stem to show: 1 for the compact card line, more
-  // where there's room.
+  // where there's room. Returns HTML: the okurigana is greyed, since it's
+  // written after the kanji rather than read from it; the "・" stays so the
+  // boundary doesn't depend on colour alone.
   function kunReadingList(item, perStem = 1) {
     const forms = item.kunForms || {};
     const out = [];
     for (const stem of item.readingsKun || []) {
       const f = forms[stem];
-      if (f && f.length) out.push(...f.slice(0, perStem).map(x => x.replace('.', '・')));
+      if (f && f.length) out.push(...f.slice(0, perStem).map(x => x.replace(/\.(.*)$/, '<span class="okurigana">・$1</span>')));
       else out.push(stem);
     }
     return out;

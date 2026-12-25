@@ -57,6 +57,16 @@ script (and `tools/furigana.js`, which it calls) won't run without it.
 only matters when regenerating them; the live site fetches those committed
 files directly and never touches the submodule at runtime.
 
+## Versioning and deploy
+
+Same scheme as kanji-drill: versions are `YYYY-MM-DD.N` and are never edited by
+hand. Note your change under `## [Unreleased]` in `CHANGELOG.md`; on merge to
+`main`, `.github/workflows/deploy-pages.yml` runs `scripts/bump-version.py`,
+which stamps the version into `CHANGELOG.md`, `sw.js` (`CACHE_VERSION`, which is
+what makes installed copies update) and `index.html`, commits that, and deploys.
+The repo's Pages source must be "GitHub Actions". A new file the site loads must
+also be added to `CORE_ASSETS` in `sw.js`.
+
 ## Architecture
 
 Everything is a browser global (`window.X`) that also `module.exports`

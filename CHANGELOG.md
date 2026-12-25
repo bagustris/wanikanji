@@ -7,6 +7,9 @@
   a reading-only learner is never asked English meanings. An item advances in
   the SRS once the questions actually asked are answered; the filter is global,
   so a reading-only item's meaning is never tested while it is set.
+- **Vocab answers show the meaning below the reading**, including under a
+  Reading-/Meaning-only filter, where the other side used to stay hidden. With
+  both types on, it still waits until both questions are answered.
 
 ### Fixed
 - **One-sided study can't Burn an item.** Under a Reading-/Meaning-only filter

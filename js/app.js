@@ -615,13 +615,14 @@
   // same item land in different queue blocks (see startQuiz), so showing
   // the meaning right after a correct *reading* answer would hand the
   // learner that item's still-pending meaning question, and vice versa.
-  // In a filtered session the other side is never asked, so it is never
-  // revealed either.
+  // In a filtered session the other side is never asked, so it stays hidden
+  // for kanji; vocab still shows it, since a word's reading is of little use
+  // without its meaning and there is no pending question to give away.
   // Returns whether the panel ended up with real content (vs. just the
   // "no examples" placeholder), so callers can size a hold time around it.
   function maybeShowItemInfo(item, qtype, resolved) {
     if (!Progress.settings().showItemInfo) return false;
-    const showBoth = resolved && !quiz.filtered;
+    const showBoth = resolved && (!quiz.filtered || item.type === 'vocab');
     const { html, hasContent } = itemInfoHTML(item, {
       showMeanings: qtype === 'meaning' || showBoth,
       showReadings: qtype === 'reading' || showBoth,
@@ -637,10 +638,12 @@
   }
 
   function itemInfoHTML(item, { showMeanings = false, showReadings = false } = {}) {
-    let meta = '';
+    let meaning = '';
     if (showMeanings && item.meanings && item.meanings.length) {
-      meta += `<div class="info-section info-meaning"><h4>意味 · Meanings</h4><p class="meta-line">${item.meanings.join(', ')}</p></div>`;
+      meaning = `<div class="info-section info-meaning"><h4>意味 · Meanings</h4><p class="meta-line">${item.meanings.join(', ')}</p></div>`;
     }
+    // Vocab puts the reading first, with the meaning below it.
+    let meta = item.type === 'vocab' ? '' : meaning;
     if (showReadings && item.type === 'vocab' && item.primaryReadings && item.primaryReadings.length) {
       meta += `<div class="info-section info-reading"><h4>読み · Reading</h4><p class="meta-line">${item.primaryReadings.join('、')}</p></div>`;
     } else if (showReadings && ((item.readingsOn && item.readingsOn.length) || (item.readingsKun && item.readingsKun.length))) {
@@ -649,6 +652,7 @@
       if (item.readingsKun && item.readingsKun.length) meta += `<span class="reading-group">訓 Kun: ${kunReadingList(item, 3).join('、')}</span>`;
       meta += '</p></div>';
     }
+    if (item.type === 'vocab') meta += meaning;
     let examples = '';
     if (item.examples && item.examples.length) {
       examples += '<div class="info-section info-words"><h4>例の言葉 · Example words</h4><div class="word-list">';

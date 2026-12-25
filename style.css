@@ -10,6 +10,7 @@
   --bg: #f4fafd;            /* background */
   --fg: #161d1f;             /* on-background */
   --muted: #3e4851;          /* on-surface-variant */
+  --okurigana: #66727c;      /* lighter than --muted, to stand apart from --fg */
   --card-bg: #ffffff;        /* surface-container-lowest */
   --border: #bec7d3;         /* outline-variant */
   --accent: #006398;         /* primary */
@@ -63,6 +64,7 @@
     --bg: #0e1517;
     --fg: #e2e9ec;
     --muted: #a9b4bd;
+    --okurigana: #8b98a2;
     --card-bg: #1a2225;
     --border: #3e4851;
     --accent: #93ccff;       /* inverse-primary */
@@ -317,6 +319,7 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .item-info .meta-line { margin: 0; font-size: 0.9rem; }
 .item-info .reading-group { display: block; }
 .item-info .reading-group + .reading-group { margin-top: 0.15rem; }
+.okurigana { color: var(--okurigana); font-weight: 400; }
 
 /* Color-coded sections so meaning/reading/words/sentence are each
    instantly identifiable at a glance, not just by their heading text. */

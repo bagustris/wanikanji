@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Changed
+- **Okurigana in kun readings is now grey** (ただ・しい), so the part read from
+  the kanji itself stands out.
 - **Question-type filter now applies to lessons and scheduled reviews too**, so
   a reading-only learner is never asked English meanings. An item advances in
   the SRS once the questions actually asked are answered; the filter is global,

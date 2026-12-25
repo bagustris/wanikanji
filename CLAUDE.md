@@ -139,6 +139,20 @@ vocab and radicals don't gate it. The dashboard can also jump ahead
 (`unlockedLevel` setting: levels up to it are open without passing the previous
 one, no SRS state faked) and focus lessons on one level (`lessonLevel`).
 
+A kanji counts as passed from the first time it reaches Guru (`passed` flag,
+`SRS.hasPassed`), so a level never locks again. Lessons teach the current
+level's kanji before vocab left over from earlier levels.
+
+**Levels 1–2** use WaniKani's accelerated Apprentice waits (2h, 4h, 8h, 1d):
+the `fast` argument of `newItem`/`applyReview`/`canCredit`, from
+`SRS.isFastLevel(item.level)`.
+
+**Extra Study credit** (deviates from stock WaniKani): a correct Extra Study
+answer counts as a review when `SRS.canCredit` says at least half of the item's
+wait is over (and since any practice miss, stored as `missedAt`) and it gains a
+stage (`SRS.creditPractice`). Misses there never change stage or due date, and a
+redrill (mode `'redrill'`) never earns credit.
+
 **Adaptive pacing** (deviates from stock WaniKani): each item tracks a
 `streak` of consecutive fully-correct reviews. `SRS.streakMultiplier(streak)`
 shrinks the next-review interval 10% per streak review, floored at 50% of

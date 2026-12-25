@@ -27,16 +27,19 @@ Live: https://bagustris.github.io/wanikanji
   state of their own, are never quizzed, and don't gate anything. Kanji
   memorization is the goal; radicals are a mnemonic, not a 214-radical course.
 - **Full 9-stage SRS** (Apprentice 1–4 → Guru 1–2 → Master → Enlightened →
-  Burned) with WaniKani intervals (4h, 8h, 1d, 2d, 1w, 2w, 1mo, 4mo) and the
-  incorrect-answer penalty formula.
+  Burned) with WaniKani intervals (4h, 8h, 1d, 2d, 1w, 2w, 1mo, 4mo; the first
+  four are 2h, 4h, 8h, 1d in levels 1–2) and the incorrect-answer penalty
+  formula.
 - **Lessons** introduce new kanji; **Reviews** quiz the ones that are due;
-  **Extra Study** lets you practice learned items any time without touching the
-  SRS schedule. A **Bypass schedule** setting makes every learned item
+  **Extra Study** lets you practice learned items any time: a correct answer
+  counts as a review once at least half of the item's wait is over, and a miss
+  never costs anything. A **Bypass schedule** setting makes every learned item
   reviewable immediately (still updating the SRS) — handy for cramming/testing.
 - **Item info** after answering: example words + a sentence for that kanji.
   Toggleable.
 - **Progression gating:** a level is passed (unlocking the next) once 90% of
-  its kanji reach Guru — no radical prerequisite.
+  its kanji have reached Guru — no radical prerequisite. A passed level stays
+  passed, and a new level's kanji are taught before leftover vocab.
 - **The prompt decides the reading.** Shown a bare 正, the question is how 正
   reads alone, so せい counts and the bound stem ただ doesn't; shown 可能性
   with 性 highlighted, せい is the only answer. A reading that's genuinely the

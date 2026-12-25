@@ -191,10 +191,11 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .level-row-head .locked { color: var(--muted); }
 .level-bars { display: flex; gap: 0.4rem; }
 .level-bar { flex: 1; }
-.level-bar-track { height: 8px; background: var(--border); border-radius: var(--radius-full); overflow: hidden; }
-.level-bar-fill { height: 100%; border-radius: var(--radius-full); }
+.level-bar-track { position: relative; height: 8px; background: var(--border); border-radius: var(--radius-full); overflow: hidden; }
+.level-bar-fill { position: absolute; inset: 0 auto 0 0; height: 100%; border-radius: var(--radius-full); }
 .level-bar-label { font-family: var(--font-mono); font-size: 0.62rem; color: var(--muted); margin-top: 0.2rem; display: flex; justify-content: space-between; }
 .fill-kanji { background: var(--kanji); }
+.fill-kanji-partial { background: color-mix(in srgb, var(--kanji) 40%, transparent); }
 .next-review-hint { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 1rem; }
 
 /* Session shared */

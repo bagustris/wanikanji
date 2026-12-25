@@ -93,5 +93,57 @@ ok('a miss lowers the stage but keeps sides', miss.stage < 8 && JSON.stringify(m
 ok('newItem(sides) records the lesson side', JSON.stringify(SRS.newItem(now, ['reading']).sides) === '["reading"]');
 ok('newItem() without sides adds no field', !('sides' in SRS.newItem(now)));
 
+// --- levels 1-2 use WaniKani's accelerated Apprentice waits ---
+const H = 3600 * 1000;
+ok('levels 1 and 2 are fast, 3 is not', SRS.isFastLevel(1) && SRS.isFastLevel(2) && !SRS.isFastLevel(3));
+eq('fast apprentice1 = 2h', SRS.nextDueAt(1, now, 0, true), now + 2 * H);
+eq('fast apprentice2 = 4h', SRS.nextDueAt(2, now, 0, true), now + 4 * H);
+eq('fast apprentice3 = 8h', SRS.nextDueAt(3, now, 0, true), now + 8 * H);
+eq('fast apprentice4 = ~1d', SRS.nextDueAt(4, now, 0, true), now + 23 * H);
+eq('guru wait is the same when fast', SRS.nextDueAt(5, now, 0, true), SRS.nextDueAt(5, now, 0));
+eq('newItem fast', SRS.newItem(now, ['reading'], true).dueAt, now + 2 * H);
+eq('applyReview fast', SRS.applyReview(SRS.newItem(now), 0, now, undefined, true).dueAt, now + 4 * H * 0.9);
+
+// --- extra study credit: only once at least half the wait is over ---
+const wait = { stage: 2, streak: 0, dueAt: now + 8 * H };
+ok('no credit right after a review', !SRS.canCredit(wait, now));
+ok('no credit just before halfway', !SRS.canCredit(wait, now + 4 * H - 1));
+ok('credit from halfway', SRS.canCredit(wait, now + 4 * H));
+ok('credit when due', SRS.canCredit(wait, now + 9 * H));
+ok('halfway follows the streak-shortened wait', !SRS.canCredit({ stage: 2, streak: 5, dueAt: now + 4 * H }, now + 1 * H));
+ok('halfway follows the fast wait', !SRS.canCredit({ stage: 2, streak: 0, dueAt: now + 4 * H }, now + 1 * H, true));
+ok('no credit for burned or missing', !SRS.canCredit({ stage: 9, dueAt: null }, now) && !SRS.canCredit(undefined, now));
+let rep = SRS.newItem(now), credits = 0;
+for (let i = 0; i < 5; i++) if (SRS.canCredit(rep, now + 4 * H)) { rep = SRS.applyReview(rep, 0, now + 4 * H); credits++; }
+eq('repeating at once is credited only once', credits, 1);
+
+// --- a practice miss blocks credit, since the answer was just shown ---
+const dueItem = { stage: 4, streak: 0, dueAt: now - H, correct: 3, incorrect: 0 };
+const missed = SRS.practiceMiss(dueItem, now);
+ok('practice miss leaves the schedule alone', missed.stage === 4 && missed.dueAt === dueItem.dueAt && missed.incorrect === 0);
+eq('no credit right after a miss', SRS.creditPractice(missed, now + 1000), null);
+ok('credit again half a wait after the miss', SRS.creditPractice(missed, now + 23.5 * H).stage === 5);
+ok('a real review still works and clears the miss', SRS.applyReview(missed, 0, now).stage === 5
+  && SRS.applyReview(missed, 0, now).missedAt === undefined);
+
+// --- practice credit never just postpones a review ---
+const heldItem = { stage: 8, streak: 0, dueAt: now, sides: ['reading'] };
+eq('no credit when one-sided hold keeps the stage', SRS.creditPractice(heldItem, now, ['reading']), null);
+eq('credit when the other side completes it', SRS.creditPractice(heldItem, now, ['meaning']).stage, 9);
+eq('no credit too early', SRS.creditPractice(wait, now), null);
+
+// --- an item that reached Guru stays passed ---
+const guru = SRS.applyReview({ stage: 4, dueAt: now, streak: 3 }, 0, now);
+ok('reaching guru passes', guru.stage === 5 && SRS.hasPassed(guru));
+const dropped = SRS.applyReview(guru, 1, now);
+ok('dropping below guru keeps the pass', dropped.stage < 5 && SRS.hasPassed(dropped));
+ok('pass survives saved states from before the flag', SRS.hasPassed(SRS.applyReview({ stage: 6, dueAt: now }, 3, now)));
+ok('apprentice has not passed', !SRS.hasPassed({ stage: 4 }) && !SRS.hasPassed(undefined));
+
+// --- progress toward guru, for the level bar ---
+eq('progress: not learned', SRS.guruProgress(undefined), 0);
+ok('progress: grows every stage', [1, 2, 3, 4].every(n => SRS.guruProgress({ stage: n }) < SRS.guruProgress({ stage: n + 1 })));
+eq('progress: full once passed', SRS.guruProgress(dropped), 1);
+
 console.log(`srs: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

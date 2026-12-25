@@ -13,6 +13,12 @@
   items still advance through Enlightened, but are held there until both sides
   have been answered correctly at least once (Burned is never asked again).
   Switch the filter back to Both and the next review lets them burn.
+- 五人 accepts "5 persons" / "five persons" as well as "people", like 三人. Also,
+  善人, 年寄り and 庶民 accept the singular ("good person").
+- Object counters accept the everyday word for what is counted: 三枚 "3 sheets",
+  一冊 "one book", 一個 "one item", 二杯 "two glasses", and so on.
+- 大木 accepts "big tree" as well as "large tree"; likewise big/large and
+  small/little for a dozen other words (大きい, 小さい, 大皿, 少量, ...).
 - Starting a quiz now re-reads saved settings, and the Settings controls refresh
   when another tab changes them, so a just-changed question filter is never
   ignored by a tab that hadn't received the change yet.

@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+Versions are `YYYY-MM-DD.N`: the release date plus a counter (`.1` for the first
+release merged that day, `.2` for the next). They are stamped automatically when
+a PR is merged to `main` (see `scripts/bump-version.py`), so describe your change
+under `## [Unreleased]`. Settings → About shows the latest version below.
+
+## [Unreleased]
 
 ### Changed
 - **Okurigana in kun readings is now grey** (ただ・しい), so the part read from
@@ -12,6 +17,11 @@
 - **Vocab answers show the meaning below the reading**, including under a
   Reading-/Meaning-only filter, where the other side used to stay hidden. With
   both types on, it still waits until both questions are answered.
+
+### Added
+- **Check for updates** button in Settings: looks for a new version, installs it
+  and reloads, instead of waiting for a later visit.
+- Versions are now `YYYY-MM-DD.N`, stamped automatically on merge to `main`.
 
 ### Fixed
 - **Bracketed notes in a meaning are now optional**: 中川 accepts "nakagawa" as

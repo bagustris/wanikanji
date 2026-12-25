@@ -353,6 +353,7 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-top: 1px solid var(--border); }
 .settings-row-column { flex-direction: column; align-items: stretch; }
 .settings-row-label { font-size: 0.9rem; }
+.settings-row .secondary-btn:disabled { opacity: 0.6; cursor: default; }
 .settings-row-label span { display: block; font-size: 0.72rem; color: var(--muted); margin-top: 0.15rem; }
 .switch { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
 .switch input { opacity: 0; width: 0; height: 0; }

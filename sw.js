@@ -2,14 +2,17 @@ const CACHE_VERSION = 'wanikanji-v14';
 // Every app on this origin shares CacheStorage: only ever delete our own caches.
 const CACHE_PREFIX = 'wanikanji-';
 const CORE_ASSETS = [
-  '.', 'index.html', 'style.css', 'manifest.json', 'icon.svg',
+  '.', 'index.html', 'style.css', 'manifest.json', 'icon.svg', 'CHANGELOG.md',
   'js/kana.js', 'js/grading.js', 'js/srs.js', 'js/speech.js',
   'js/progress.js', 'js/data.js', 'js/app.js',
   'data/kanji.json', 'data/radicals.json',
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.addAll(CORE_ASSETS)));
+  // cache: 'reload' skips the HTTP cache, so a new release never precaches
+  // stale copies of its own files.
+  const fresh = CORE_ASSETS.map((url) => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.addAll(fresh)));
   self.skipWaiting();
 });
 

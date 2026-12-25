@@ -1024,17 +1024,65 @@
       b.addEventListener('click', () => { quiz = null; show('dashboard'); renderDashboard(); }));
   }
 
+  // Manual "check for updates". The service worker serves the cache first and
+  // refreshes it in the background, so a new release normally shows up only on
+  // a later visit. This forces the check: ask the browser to re-fetch sw.js
+  // (its CACHE_VERSION changes every release), wait for the new worker to take
+  // over, then reload so the page runs the new files.
+  function initUpdateButton() {
+    if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http')) {
+      $('settings-update-row').classList.add('hidden');
+      return;
+    }
+    const button = $('btn-update'), hint = $('settings-update-hint');
+    const say = (text) => { hint.textContent = text; hint.classList.remove('hidden'); };
+    const updated = () => { say('更新しました — Updated, reloading…'); setTimeout(() => location.reload(), 400); };
+    const failed = () => { say('更新できませんでした。もう一度お試しください — Update failed, try again'); button.disabled = false; };
+
+    // sw.js skips waiting and claims clients, so an update found on page load
+    // can take over while this page still runs the old files. A controller
+    // change when one already existed means exactly that: just reload.
+    let staleBehindWorker = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) staleBehindWorker = true; });
+
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      say('確認中… — Checking…');
+      try {
+        if (staleBehindWorker) return updated();
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (!reg) return location.reload();
+        await reg.update();
+        const worker = reg.installing || reg.waiting;
+        // The update may have activated while reg.update() was in flight.
+        if (!worker && staleBehindWorker) return updated();
+        if (!worker) { say('最新バージョンです — Already up to date'); button.disabled = false; return; }
+        say('更新中… — Updating…');
+        if (worker.state === 'activated') return updated();
+        const giveUp = setTimeout(failed, 30000); // stalled download
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'activated') { clearTimeout(giveUp); updated(); }
+          else if (worker.state === 'redundant') { clearTimeout(giveUp); failed(); }
+        });
+      } catch {
+        say('更新を確認できませんでした (オフライン?) — Could not check (offline?)');
+        button.disabled = false;
+      }
+    });
+  }
+
   // The About panel's version is read from CHANGELOG.md (the single source of
-  // truth) rather than duplicated here: parse the newest CalVer (`YYYY.MM.DD`)
-  // or legacy SemVer (`vX.Y.Z`) heading and show it. The static value in
-  // index.html is the offline/pre-fetch fallback.
+  // truth) rather than duplicated here: parse the newest `## [YYYY-MM-DD.N]`
+  // (or legacy `YYYY.MM.DD` / `vX.Y.Z`) heading and show it. The static value
+  // in index.html is the offline/pre-fetch fallback.
   async function loadAppVersion() {
     try {
       const res = await fetch('CHANGELOG.md');
       if (!res.ok) return;
       const text = await res.text();
-      const match = text.match(/^##\s*((?:v)?(?:\d{4}\.\d{2}\.\d{2}|\d+\.\d+\.\d+))(?:\s|$)/m);
-      if (match) $('about-version').textContent = match[1];
+      const match = text.match(/^##\s*\[?v?(\d{4}-\d{2}-\d{2}\.\d+|\d+\.\d+\.\d+)\b/m);
+      if (match) $('about-version').textContent = `v${match[1]}`;
     } catch {
       // offline / fetch blocked — keep the static fallback from index.html
     }
@@ -1043,6 +1091,7 @@
   async function main() {
     if (location.protocol === 'file:') { $('file-protocol-warning').classList.remove('hidden'); return; }
     initSettings();
+    initUpdateButton();
     initInput();
     initButtons();
     initLevelControls();

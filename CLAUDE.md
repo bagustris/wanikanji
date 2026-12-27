@@ -30,7 +30,10 @@ node js/grading/__tests__/run-tests.js    # reading + meaning matching
 node js/data/__tests__/run-tests.js       # vocab items + meaning aliases
 node js/srs/__tests__/run-tests.js        # SRS stages / intervals / penalty
 node js/speech/__tests__/run-tests.js     # ASR transcript normalization
-node js/progress/__tests__/run-tests.js   # localStorage save/reload
+node js/progress/__tests__/run-tests.js   # localStorage save/reload, notes, writing records
+node js/notes/__tests__/run-tests.js      # memory aids: text rules, when they may show
+node js/sentence-practice/__tests__/run-tests.js  # which sentences are asked, feedback
+node js/writing/__tests__/run-tests.js    # writing prompts, card states, stroke data
 node tools/__tests__/furigana-tests.js    # build-time context/furigana derivation
 node tools/__tests__/kun-readings-tests.js  # kun okurigana / primary readings
 ```
@@ -44,6 +47,7 @@ Regenerate `data/*.json` after touching the data pipeline:
 
 ```bash
 node tools/build-data.js
+node tools/build-strokes.js   # after a change to the kanji list or KanjiVG data
 ```
 
 **Note:** `tools/build-data.js` reads example words/sentences from
@@ -93,13 +97,21 @@ js/
   data.js       window.Data           — fetches data/*.json, builds the
                                          unified `items` list (kanji only —
                                          see below) and id -> item index
+  notes.js      window.Notes          — the learner's one-line memory aids:
+                                         text rules [pure, tested] + editor
+  sentence-practice.js                — which sentences can be asked, accepted
+                window.SentencePractice  readings, feedback [pure, tested]
+  writing.js    window.Writing        — writing from memory: prompts, card
+                                         states, records [pure, tested]
+  writing-pad.js window.WritingPad    — drawing canvas (draws only)
   app.js        (no export)           — controller: screen routing, lesson/
                                          review/extra-study quiz engine,
                                          settings, keyboard + mic input
 ```
 
 `index.html` loads these as plain `<script>` tags in dependency order (kana,
-grading, srs, speech, progress, data, app) — there's no module system, so a
+grading, srs, speech, progress, data, notes, sentence-practice, writing,
+writing-pad, app) — there's no module system, so a
 new file must be added to that list in the right position (whatever it
 depends on must load first).
 
@@ -136,6 +148,23 @@ furigana on the rest, derived at build time by `tools/furigana.js`. The
 context is **graded, not just displayed**: `context.targetReading` is the
 reading the target kanji has in that specific word (surface form, rendaku
 included) and is the only accepted answer for that prompt — see **Grading**.
+
+### Extras that never touch the SRS
+
+- **Memory aids** and **writing records** live under their own localStorage keys
+  (`wanikanji.notes.v1`, `wanikanji.writing.v1`), not in `wanikanji.v1`: an older
+  version open in another tab rewrites that record with only the fields it knows.
+  `Progress.reset()` clears writing records but keeps the notes.
+- A note may contain the answer. In a quiz it goes through `Notes.showInQuiz()`,
+  which needs every asked question of that kanji settled. Render it with
+  `textContent` only.
+- **Sentence practice** runs in the typed quiz as mode `'sentence'`, with items of
+  type `'sentence'` and ids `s:字` that match no SRS record; `isPractice()` keeps
+  it out of the answer stats. Feedback must not contain the expected reading.
+- **Writing practice** has its own screen. The kanji must not be anywhere in the
+  page before `Writing.reveal()`, and only `Progress.setWriting` records a result.
+- `data/strokes.json` (1.7 MB) is fetched only while the writing setting is on. It
+  is deliberately not in `CORE_ASSETS`; the service worker caches it when fetched.
 
 ### SRS model
 

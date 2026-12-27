@@ -2,6 +2,10 @@
 (function (root) {
   'use strict';
   const KEY = 'wanikanji.v1';
+  // Kept apart from KEY: an older version of the app still open in another tab
+  // rewrites KEY with only the fields it knows, which would drop these.
+  const NOTES_KEY = 'wanikanji.notes.v1';     // kanji id -> memory aid (text)
+  const WRITING_KEY = 'wanikanji.writing.v1'; // kanji id -> writing record
   const DEFAULT_SETTINGS = {
     showItemInfo: true,   // show example words + sentence after answering
     autoAdvance: false,   // advance automatically after a correct answer
@@ -12,6 +16,7 @@
     batchSize: 5,         // items introduced per lesson batch
     unlockedLevel: 1,     // levels up to this one are open without passing the previous
     lessonLevel: null,    // when set, lessons are drawn only from this level
+    writingPractice: false, // offer writing from memory on the dashboard
   };
 
   function load() {
@@ -48,6 +53,36 @@
     } catch (e) { unsaved = true; /* blocked or over quota: carry on in memory */ }
   }
 
+  // A small id -> value record under its own key. Reads storage every time, so
+  // a change made in another tab is never overwritten. If storage is blocked or
+  // full, the record lives in memory for this visit and set() returns false.
+  function sideStore(key, isValid) {
+    let memory = null;
+    const read = () => {
+      if (memory) return memory;
+      let raw;
+      try { raw = JSON.parse(localStorage.getItem(key)); } catch (e) { raw = null; }
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      return Object.fromEntries(Object.entries(raw).filter(([, v]) => isValid(v)));
+    };
+    const write = (data) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(data));
+        memory = null;
+      } catch (e) { memory = data; }
+      return memory === null;
+    };
+    return {
+      all: read,
+      get: (id) => read()[id],
+      set: (id, value) => write({ ...read(), [id]: value }),
+      remove: (id) => { const data = { ...read() }; delete data[id]; return write(data); },
+      clear: () => write({}),
+    };
+  }
+  const notes = sideStore(NOTES_KEY, v => typeof v === 'string' && v !== '');
+  const writing = sideStore(WRITING_KEY, v => !!v && typeof v === 'object' && Number.isFinite(v.last));
+
   return (root.Progress = {
     all() { return state; },
     settings() { return state.settings; },
@@ -62,7 +97,15 @@
       save();
     },
     lifetime() { return state.lifetime; },
-    reset() { state = { items: {}, settings: { ...DEFAULT_SETTINGS }, lifetime: { answered: 0, correct: 0 } }; save(); },
+    // The learner's own memory aids. Never part of the SRS record; an empty
+    // text deletes the note. Returns false when it could not be stored.
+    note(id) { return notes.get(id) || ''; },
+    setNote(id, text) { return text ? notes.set(id, text) : notes.remove(id); },
+    // Writing-practice records, equally separate from the SRS record.
+    writing() { return writing.all(); },
+    setWriting(id, record) { return writing.set(id, record); },
+    // Clears progress. Memory aids are the learner's own text, so they stay.
+    reset() { writing.clear(); state = { items: {}, settings: { ...DEFAULT_SETTINGS }, lifetime: { answered: 0, correct: 0 } }; save(); },
     // Re-read localStorage now: lets a quiz start from the latest settings even
     // if another tab's `storage` event hasn't been delivered yet. Skipped when
     // the last save failed, since storage is then older than memory and

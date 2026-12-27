@@ -17,15 +17,20 @@ Live: https://bagustris.github.io/wanikanji
 
 ## What it does
 
-- **Kanji-only SRS** across **all 60 WaniKani levels** (2,026 kanji).
-  Vocabulary is out of scope for now; instead each kanji shows associated
-  **example words and a sentence** (the "item info" panel) so you learn kanji
-  *in order to read* — toggleable in Settings.
+- **Kanji and vocabulary SRS** across **all 60 WaniKani levels**: 2,026 kanji,
+  plus the words built from them. A word opens once all its kanji are learned,
+  and has its own reading and meaning reviews.
 - **Radicals as a lightweight visual aid, not a review track.** WaniKani's
   223 radicals are shown as small glyph+name chips on each kanji's card
   ("Made of: 一 Ground …") to help recognize its shape — they carry no SRS
   state of their own, are never quizzed, and don't gate anything. Kanji
   memorization is the goal; radicals are a mnemonic, not a 214-radical course.
+- **Your own memory aids** (💡): one optional line per kanji, for example 休 =
+  亻 + 木 → a person resting by a tree. Write, edit or delete it on the lesson
+  card, or after a kanji you missed (**N**). In a quiz it stays hidden until
+  every question about that kanji is settled, because it often holds the answer.
+  It is your own story, not the character's history. Saved on this device only;
+  "Reset all progress" keeps it.
 - **Full 9-stage SRS** (Apprentice 1–4 → Guru 1–2 → Master → Enlightened →
   Burned) with WaniKani intervals (4h, 8h, 1d, 2d, 1w, 2w, 1mo, 4mo; the first
   four are 2h, 4h, 8h, 1d in levels 1–2) and the incorrect-answer penalty
@@ -35,6 +40,19 @@ Live: https://bagustris.github.io/wanikanji
   counts as a review once at least half of the item's wait is over, and a miss
   never costs anything. A **Bypass schedule** setting makes every learned item
   reviewable immediately (still updating the SRS) — handy for cramming/testing.
+- **Sentence practice** (例文で読む, **C**): a real sentence with one word
+  highlighted; type how that word is read there. The reading, translation and
+  audio appear only after you answer. A reading the kanji or word has elsewhere
+  gets a hint, not a miss. Ten sentences at a time, from words whose kanji you
+  have all learned. Practice only: it never changes the SRS or your stats, and
+  the question-type filter doesn't apply. 1,843 sentences.
+- **Writing practice** (書く練習, **W**; off by default, turn it on in Settings):
+  see the meaning, the readings and a word with the kanji blanked out (〇み
+  やすみ), write the kanji on paper or on screen, then compare it with the model
+  in stroke order and say yourself whether you got it. Nothing is recognised
+  automatically. It keeps its own record, so missed kanji come first next time,
+  and never touches the SRS. 64 kanji have no stroke data and show the plain
+  character; 12 are skipped because their prompt describes another kanji too.
 - **Item info** after answering: example words + a sentence for that kanji.
   Toggleable.
 - **Progression gating:** a level is passed (unlocking the next) once 90% of
@@ -78,6 +96,12 @@ node js/grading/__tests__/run-tests.js    # reading + meaning matching
 node js/srs/__tests__/run-tests.js        # SRS stages / intervals / penalty
 ```
 
+Every suite at once:
+
+```bash
+for f in js/*/__tests__/run-tests.js tools/__tests__/*-tests.js; do node "$f"; done
+```
+
 ## Data
 
 `data/kanji.json` and `data/radicals.json` are generated from
@@ -90,6 +114,7 @@ app), by:
 ```bash
 git submodule update --init   # first time only
 node tools/build-data.js
+node tools/build-strokes.js   # data/strokes.json, from KanjiVG (writing practice)
 ```
 
 ### Radical glyphs
@@ -119,7 +144,9 @@ on lessons/reviews since radicals don't gate anything.
 
 ## Scope / roadmap
 
-All 60 WaniKani levels are included. Not yet included: vocabulary as SRS items,
-audio readings, mnemonics, cross-device sync, and the ~119 omitted radicals
+All 60 WaniKani levels are included, with vocabulary as SRS items, your own
+memory aids, sentence practice and optional writing practice. Not yet included:
+recorded audio readings, ready-made mnemonics, meaning questions in sentence
+practice, cross-device sync, and the ~119 omitted radicals
 (custom-art with no Unicode, or renamed in the source). See `PLAN.md` for the
 full design and `GOAL.md` for the acceptance criteria.

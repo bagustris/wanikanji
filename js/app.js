@@ -1,4 +1,5 @@
-// WaniKanji controller. Depends on Kana, Grading, SRS, Progress, Data.
+// WaniKanji controller. Depends on Kana, Grading, SRS, Progress, Data, Notes,
+// SentencePractice, Writing, WritingPad.
 (function () {
   'use strict';
 
@@ -21,6 +22,8 @@
   // ---- unlock / progress helpers ----
   const stateOf = (id) => Progress.getItem(id);
   const isLearned = (id) => Progress.hasItem(id);
+  const allKanji = () => Data.items.filter(i => i.type === 'kanji');
+  const isShown = (id) => !$(id).classList.contains('hidden');
 
   // A kanji counts from the first time it reaches Guru (see SRS.hasPassed), so
   // a passed level stays passed.
@@ -63,9 +66,11 @@
   }
 
   // ---- screen switching ----
-  const SCREENS = ['dashboard', 'lesson', 'quiz', 'summary'];
+  const SCREENS = ['dashboard', 'lesson', 'quiz', 'writing', 'summary'];
   function show(name) {
     stopMic(); // every screen change interrupts any active question
+    Notes.close(); // keeps a memory aid still being typed
+    if (name !== 'writing') writing = null;
     SCREENS.forEach(s => $('screen-' + s).classList.toggle('hidden', s !== name));
   }
 
@@ -81,6 +86,9 @@
     $('btn-lessons').disabled = lessons.length === 0;
     $('btn-reviews').disabled = reviews.length === 0;
     $('btn-extra').disabled = active.length === 0;
+    $('btn-sentences').disabled = sentenceItems().length === 0;
+    $('btn-writing').classList.toggle('hidden', !Progress.settings().writingPractice);
+    $('btn-writing').disabled = !allKanji().some(k => isLearned(k.id));
 
     // SRS distribution
     const cats = { apprentice: 0, guru: 0, master: 0, enlightened: 0, burned: 0 };
@@ -155,6 +163,17 @@
 
   // ============================ LESSONS ============================
   let lessonBatch = [], lessonIdx = 0;
+  let lessonNote = null; // the shown card's memory aid; vocab cards have none
+
+  // `continueId`: the button that gets the focus once the editor closes, so
+  // Enter goes on as usual.
+  function mountNote(box, item, continueId) {
+    return Notes.mount(box, item, {
+      parts: Data.radicalItemsFor(item),
+      onEdit: () => { if (quiz) quiz.noteEdited = quiz.qToken; },
+      onDone: () => $(continueId).focus(),
+    });
+  }
 
   function startLessons() {
     const size = Progress.settings().batchSize;
@@ -167,7 +186,10 @@
   function renderLessonCard() {
     const item = lessonBatch[lessonIdx];
     $('lesson-progress').textContent = `${lessonIdx + 1} / ${lessonBatch.length}`;
+    Notes.close();
     $('lesson-card').innerHTML = itemCardHTML(item);
+    const noteBox = $('lesson-card').querySelector('.note');
+    lessonNote = noteBox && mountNote(noteBox, item, 'btn-lesson-next');
     $('btn-lesson-prev').disabled = lessonIdx === 0;
     $('btn-lesson-next').innerHTML = lessonIdx === lessonBatch.length - 1
       ? 'クイズへ<span>Quiz Enter</span>' : '次 &rarr;<span>Enter</span>';
@@ -240,12 +262,13 @@
       <div class="readings">on: <b>${on}</b> &nbsp; kun: <b>${kun}</b></div>
       ${ctxReading}
       <div class="composition">Made of: ${rads || '—'}</div>
+      <div class="note"></div>
       ${itemInfoHTML(item).html}`;
   }
 
   // ============================ QUIZ ENGINE ============================
   // Shared by lessons-quiz, reviews, extra study.
-  // mode: 'lesson' | 'review' | 'extra' | 'redrill'
+  // mode: 'lesson' | 'review' | 'extra' | 'redrill' | 'sentence'
   let quiz = null;
 
   function shuffle(arr) {
@@ -277,8 +300,9 @@
   function applyQuestionFilter(items) {
     const f = Progress.settings().questionFilter;
     if (f !== 'reading' && f !== 'meaning') return { items, filtered: false };
+    // Sentence practice has one question type of its own, so it isn't filtered.
     const kept = items
-      .map(it => ({ ...it, questions: it.questions.filter(q => q === f) }))
+      .map(it => (it.type === 'sentence' ? it : { ...it, questions: it.questions.filter(q => q === f) }))
       .filter(it => it.questions.length);
     return { items: kept, filtered: true };
   }
@@ -302,7 +326,19 @@
   }
 
   // Practice sessions don't touch the lifetime answer stats.
-  function isPractice() { return quiz.mode === 'extra' || quiz.mode === 'redrill'; }
+  function isPractice() { return ['extra', 'redrill', 'sentence'].includes(quiz.mode); }
+
+  function sentenceItems() { return SentencePractice.itemsFor(allKanji(), isLearned); }
+
+  function startSentences() {
+    const items = shuffle(sentenceItems()).slice(0, SentencePractice.SESSION_SIZE);
+    if (items.length) startQuiz(items, 'sentence');
+  }
+
+  function sentenceHTML(item) {
+    const { before, target, after } = SentencePractice.split(item);
+    return `${before}<mark class="ctx-target">${target}</mark>${after}`;
+  }
 
   function recordMiss(id) {
     if (!isPractice()) return Progress.recordAnswer(false);
@@ -336,7 +372,10 @@
     // here: contextGlyphHTML already renders the full context word, and no
     // gloss is shown (reading and meaning are both quizzed this session, so
     // a gloss would give away the meaning answer).
-    if (isReading && item.context) {
+    if (item.type === 'sentence') {
+      glyph.innerHTML = sentenceHTML(item);
+      glyph.className = 'quiz-glyph quiz-sentence';
+    } else if (isReading && item.context) {
       glyph.innerHTML = contextGlyphHTML(item.context);
       glyph.className = 'quiz-glyph quiz-glyph-context ' + item.type;
     } else {
@@ -345,10 +384,12 @@
     }
     caption.textContent = '';
     caption.classList.add('hidden');
-    $('quiz-type-badge').textContent = item.type === 'vocab' ? 'Vocab' : 'Kanji';
+    $('quiz-type-badge').textContent = { vocab: 'Vocab', sentence: 'Sentence' }[item.type] || 'Kanji';
     $('quiz-type-badge').className = 'type-badge badge-' + item.type;
     const qtypeClass = isReading ? 'qtype-reading' : 'qtype-meaning';
-    const label = isReading
+    const label = item.type === 'sentence'
+      ? `読み方 <b class="${qtypeClass}">Reading</b> of the highlighted word (hiragana)`
+      : isReading
       ? `読み方 <b class="${qtypeClass}">Reading</b> (hiragana)`
       : `意味 <b class="${qtypeClass}">Meaning</b>`;
     // The reading<->meaning switch is the easiest thing to miss, and a missed
@@ -373,6 +414,11 @@
     $('quiz-feedback').className = 'quiz-feedback';
     $('quiz-continue').classList.add('hidden');
     $('item-info').classList.add('hidden');
+    $('item-info').replaceChildren();
+    Notes.close();
+    quiz.note = null;
+    $('item-note').classList.add('hidden');
+    $('item-note').replaceChildren();
     quiz.awaitingContinue = false;
     input.focus();
   }
@@ -391,6 +437,7 @@
   // back as `others`: answering one is a misread of the question, not a
   // mistake to penalise, so the caller nudges instead of marking it wrong.
   function readingPrompt(item) {
+    if (item.type === 'sentence') return SentencePractice.readingPrompt(item);
     const all = item.acceptReadings || [];
     if (item.type !== 'kanji') {
       // Vocab: every listed reading, or just the primary one under Strict.
@@ -502,6 +549,7 @@
       const itemResolved = rec.remaining.size === 0;
       if (itemResolved) resolveItem(rec);
       const infoShown = maybeShowItemInfo(item, q.qtype, itemResolved);
+      const noteShown = maybeShowNote(rec, itemResolved);
       $('quiz-continue').classList.remove('hidden');
       quiz.awaitingContinue = true;
       // Guarded by qToken (not just awaitingContinue): a fast run of correct
@@ -511,9 +559,12 @@
       if (Progress.settings().autoAdvance) {
         // Longer hold when item info actually rendered something to read —
         // not just because the setting is on (a placeholder needs no hold).
-        const delay = infoShown ? 5000 : 700;
+        const delay = infoShown || noteShown ? 5000 : 700;
         const token = quiz.qToken;
-        setTimeout(() => { if (quiz && quiz.awaitingContinue && quiz.qToken === token) advance(); }, delay);
+        setTimeout(() => {
+          // Opening the memory aid's editor cancels the advance for good.
+          if (quiz && quiz.awaitingContinue && quiz.qToken === token && quiz.noteEdited !== token) advance();
+        }, delay);
       }
     } else {
       stopMic(); // don't let a stale in-flight result overwrite the retry
@@ -568,6 +619,7 @@
     const itemResolved = rec.remaining.size === 0;
     if (itemResolved) resolveItem(rec);
     maybeShowItemInfo(item, q.qtype, itemResolved);
+    maybeShowNote(rec, itemResolved);
     $('quiz-continue').classList.remove('hidden');
     quiz.awaitingContinue = true;
   }
@@ -617,7 +669,7 @@
     const missed = quiz.finished.filter(r => r.erred);
     const correctItems = quiz.finished.filter(r => !r.erred);
     show('summary');
-    const titleMap = { lesson: 'レッスン完了！', review: '復習完了！', extra: '練習完了！', redrill: '練習完了！' };
+    const titleMap = { lesson: 'レッスン完了！', review: '復習完了！', extra: '練習完了！', redrill: '練習完了！', sentence: '練習完了！' };
     $('summary-title').innerHTML = `${titleMap[quiz.mode]}<span>Session complete</span>`;
     $('summary-stats').innerHTML =
       `<div class="summary-stat"><strong>${quiz.finished.length}</strong><span>Items</span></div>
@@ -648,6 +700,13 @@
   // Returns whether the panel ended up with real content (vs. just the
   // "no examples" placeholder), so callers can size a hold time around it.
   function maybeShowItemInfo(item, qtype, resolved) {
+    // The sentence's reading and translation are the answer, not extra info.
+    if (item.type === 'sentence') {
+      $('item-info').innerHTML = sentenceInfoHTML(item);
+      $('item-info').classList.remove('hidden');
+      enableSentencePlayback(item);
+      return true;
+    }
     if (!Progress.settings().showItemInfo) return false;
     const showBoth = resolved && (!quiz.filtered || item.type === 'vocab');
     const { html, hasContent } = itemInfoHTML(item, {
@@ -656,12 +715,36 @@
     });
     $('item-info').innerHTML = html;
     $('item-info').classList.remove('hidden');
-    const sentence = $('item-info').querySelector('.sentence-play');
-    if (sentence && item.sentence && canSpeakJapanese()) {
-      sentence.classList.add('is-playable');
-      sentence.addEventListener('click', () => speakJapanese(item.sentence.sentence));
-    }
+    enableSentencePlayback(item);
     return hasContent;
+  }
+
+  function enableSentencePlayback(item) {
+    const sentence = $('item-info').querySelector('.sentence-play');
+    if (!sentence || !item.sentence || !canSpeakJapanese()) return;
+    sentence.classList.add('is-playable');
+    sentence.addEventListener('click', () => speakJapanese(item.sentence.sentence));
+  }
+
+  // The kanji's memory aid, only once none of its questions are pending: a note
+  // often contains the answer.
+  function maybeShowNote(rec, resolved) {
+    const { item } = rec;
+    if (!Notes.showInQuiz({ type: item.type, resolved, erred: rec.erred, note: Progress.note(item.id) })) return false;
+    $('item-note').classList.remove('hidden');
+    quiz.note = mountNote($('item-note'), item, 'quiz-continue');
+    return true;
+  }
+
+  function sentenceInfoHTML(item) {
+    const s = item.sentence;
+    return `<div class="item-info">
+      <div class="info-section info-reading"><h4>読み · Reading here</h4><p class="meta-line">${s.target}（${s.reading}）</p></div>
+      ${s.gloss ? `<div class="info-section info-meaning"><h4>意味 · Meaning</h4><p class="meta-line">${s.gloss}</p></div>` : ''}
+      <div class="info-section info-sentence"><h4>例文 · Sentence</h4>
+        <button type="button" class="sentence sentence-play" aria-label="例文を読み上げる Play the sentence">${s.sentence}</button>
+        ${s.translation ? `<p class="sentence-tr">${s.translation}</p>` : ''}
+      </div></div>`;
   }
 
   function itemInfoHTML(item, { showMeanings = false, showReadings = false } = {}) {
@@ -699,6 +782,143 @@
     return { html: `<div class="item-info">${body}</div>`, hasContent };
   }
 
+  // ============================ WRITING FROM MEMORY ============================
+  // Optional practice. Results go to Progress.setWriting only; nothing here
+  // touches an item's SRS state, the answer stats or the level gates.
+  // `writing`: { queue: [{ item, prompt, retry }], card, done, total, results }
+  let writing = null;
+  let writingPad = null;
+
+  // Stroke data is one 1.7 MB file, fetched when writing practice is on. A
+  // failed fetch is retried next time; without it the plain glyph is shown.
+  let strokesRequest = null;
+  function loadStrokes() {
+    strokesRequest = strokesRequest || fetch('data/strokes.json')
+      .then(res => { if (!res.ok) throw new Error(res.status); return res.json(); })
+      .then(data => data.strokes)
+      .catch(() => { strokesRequest = null; return {}; });
+    return strokesRequest;
+  }
+
+  function startWriting() {
+    const kanji = allKanji();
+    const index = Writing.indexWords(kanji);
+    const prompts = new Map();
+    const askable = kanji.filter(k => {
+      if (!isLearned(k.id)) return false;
+      const prompt = Writing.promptFor(k, index, kanji);
+      if (prompt) prompts.set(k.id, prompt);
+      return !!prompt;
+    });
+    const items = Writing.pick(askable, Progress.writing());
+    if (!items.length) return;
+    loadStrokes();
+    show('writing');
+    writing = {
+      queue: items.map(item => ({ item, prompt: prompts.get(item.id), retry: false })),
+      card: null, done: 0, total: items.length, results: [],
+    };
+    nextWriting();
+  }
+
+  function nextWriting() {
+    if (!writing.queue.length) return finishWriting();
+    const { item, prompt, retry } = writing.queue[0];
+    writing.card = Writing.newCard(now());
+    $('writing-progress').textContent = retry ? 'もう一度 Again' : `${writing.done} / ${writing.total}`;
+    const readings = [
+      item.readingsOn.length ? `on: <b>${item.readingsOn.join('、')}</b>` : '',
+      item.readingsKun.length ? `kun: <b>${kunReadingList(item).join('、')}</b>` : '',
+    ].filter(Boolean).join(' &nbsp; ');
+    $('writing-prompt').innerHTML = `<div class="primary-meaning">${prompt.meanings.join(', ')}</div>
+      <div class="readings">${readings}</div>
+      ${prompt.word ? `<p class="writing-word"><span class="jp">${prompt.word.text.replaceAll(Writing.BLANK, `<b class="writing-blank">${Writing.BLANK}</b>`)}</span>
+        <span class="rd">${prompt.word.reading}</span> <span class="gl">${prompt.word.gloss}</span></p>` : ''}`;
+    // The answer is not in the page until it is asked for.
+    $('writing-model').replaceChildren();
+    $('writing-model-box').classList.add('hidden');
+    $('writing-boxes').classList.remove('revealed');
+    $('writing-also').classList.add('hidden');
+    $('writing-also').textContent = '';
+    $('writing-grade-row').classList.add('hidden');
+    $('writing-grade-row').querySelector('.writing-question').textContent = '';
+    $('writing-reveal-row').classList.remove('hidden');
+    writingPad.clear();
+    $('btn-writing-reveal').focus();
+  }
+
+  function revealWriting() {
+    const card = Writing.reveal(writing.card, now());
+    if (card === writing.card) return;
+    writing.card = card;
+    const { item, prompt } = writing.queue[0];
+    $('writing-model').textContent = item.char;
+    $('writing-model-box').classList.remove('hidden');
+    $('writing-boxes').classList.add('revealed');
+    loadStrokes().then(strokes => {
+      if (!writing || writing.card.state !== 'revealed' || writing.queue[0].item !== item || !strokes[item.char]) return;
+      $('writing-model').innerHTML = strokeOrderSVG(item.char, strokes[item.char]);
+    });
+    if (prompt.alsoFits.length) {
+      $('writing-also').textContent = `Also fits ${prompt.word.text}（${prompt.word.reading}）: `
+        + prompt.alsoFits.map(k => `${k.char} ${k.meanings[0]}`).join(', ');
+      $('writing-also').classList.remove('hidden');
+    }
+    $('writing-reveal-row').classList.add('hidden');
+    $('writing-grade-row').classList.remove('hidden');
+    $('writing-grade-row').querySelector('.writing-question').textContent = `${item.char} — did you write it from memory?`;
+  }
+
+  // Strokes draw themselves one after another; the numbers give the order
+  // without the animation too (reduced motion, or once it has finished).
+  function strokeOrderSVG(char, paths) {
+    const strokes = paths.map((d, i) => `<path d="${d}" pathLength="1" style="animation-delay:${i * 0.45}s"/>`).join('');
+    const numbers = Writing.numberSpots(paths).map((spot, i) =>
+      (spot ? `<text x="${spot.x}" y="${spot.y}">${i + 1}</text>` : '')).join('');
+    return `<svg viewBox="0 0 109 109" role="img" aria-label="Stroke order of ${char}, ${paths.length} strokes">${strokes}${numbers}</svg>`;
+  }
+
+  function gradeWriting(ok) {
+    const card = Writing.grade(writing.card, ok, now());
+    if (card === writing.card) return;
+    const { item, prompt, retry } = writing.queue.shift();
+    // The first try is what counts; a repeat at the end is only practice.
+    if (!retry) {
+      Progress.setWriting(item.id, Writing.record(Progress.writing()[item.id], ok, now()));
+      writing.results.push({ item, ok });
+      writing.done++;
+    }
+    if (!ok) writing.queue.push({ item, prompt, retry: true });
+    nextWriting();
+  }
+
+  function finishWriting() {
+    const { results } = writing;
+    const written = results.filter(r => r.ok).length;
+    lastMissedItems = []; // nothing here belongs to the typed redrill
+    show('summary');
+    $('summary-title').innerHTML = '練習完了！<span>Writing practice complete</span>';
+    $('summary-stats').innerHTML =
+      `<div class="summary-stat"><strong>${results.length}</strong><span>Kanji</span></div>
+       <div class="summary-stat"><strong style="color:var(--correct)">${written}</strong><span>Written first time</span></div>
+       <div class="summary-stat"><strong style="color:var(--incorrect)">${results.length - written}</strong><span>Not yet</span></div>`;
+    $('summary-items').innerHTML = results.map(r =>
+      `<span class="summary-chip ${r.ok ? '' : 'missed'}">${r.item.glyph}</span>`).join('');
+    updateRedrillButton();
+  }
+
+  function initWriting() {
+    writingPad = WritingPad.create($('writing-canvas'), isEmpty => {
+      $('btn-writing-undo').disabled = isEmpty;
+      $('btn-writing-clear').disabled = isEmpty;
+    });
+    $('btn-writing-undo').addEventListener('click', () => writingPad.undo());
+    $('btn-writing-clear').addEventListener('click', () => writingPad.clear());
+    $('btn-writing-reveal').addEventListener('click', () => { if (writing) revealWriting(); });
+    $('btn-writing-again').addEventListener('click', () => { if (writing) gradeWriting(false); });
+    $('btn-writing-ok').addEventListener('click', () => { if (writing) gradeWriting(true); });
+  }
+
   // ============================ SETTINGS ============================
   // Shared by the gear-icon click and the 's' keyboard shortcut, so opening
   // settings always stops any in-flight mic recognition first — the
@@ -717,6 +937,7 @@
     $('setting-romaji').checked = s.romajiInput;
     $('setting-strict').checked = s.strictReadings;
     $('setting-bypass').checked = s.bypassSchedule;
+    $('setting-writing').checked = s.writingPractice;
     document.querySelectorAll('#setting-qfilter .segmented-btn').forEach(b => {
       const on = b.dataset.value === s.questionFilter;
       b.classList.toggle('active', on);
@@ -753,6 +974,11 @@
     $('setting-strict').addEventListener('change', e => Progress.setSetting('strictReadings', e.target.checked));
     $('setting-bypass').addEventListener('change', e => { Progress.setSetting('bypassSchedule', e.target.checked); renderDashboard(); });
     $('setting-auto-next').addEventListener('change', e => Progress.setSetting('autoAdvance', e.target.checked));
+    $('setting-writing').addEventListener('change', e => {
+      Progress.setSetting('writingPractice', e.target.checked);
+      if (e.target.checked) loadStrokes(); // now, so it is there offline later
+      renderDashboard();
+    });
     batchBtns.forEach(b => b.addEventListener('click', () => selectBatch(b)));
     const qfBtns = [...document.querySelectorAll('#setting-qfilter .segmented-btn')];
     qfBtns.forEach(b => b.addEventListener('click', () => {
@@ -787,7 +1013,7 @@
     $('btn-settings-close').addEventListener('click', () => $('settings-overlay').classList.add('hidden'));
     $('settings-overlay').addEventListener('click', e => { if (e.target === $('settings-overlay')) $('settings-overlay').classList.add('hidden'); });
     $('btn-reset').addEventListener('click', () => {
-      if (confirm('Reset all progress? This cannot be undone.')) {
+      if (confirm('Reset all progress? This cannot be undone. Your own memory aids are kept.')) {
         Progress.reset(); syncSettings(); $('settings-overlay').classList.add('hidden'); renderDashboard();
       }
     });
@@ -834,6 +1060,13 @@
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Typing a memory aid: every key belongs to the text field, including
+      // the Enter that confirms an IME conversion. Esc discards the change.
+      if (e.target.closest && e.target.closest('.note')) {
+        if (e.key === 'Escape' && Notes.isEditing() && !e.isComposing) { Notes.cancel(); e.preventDefault(); return; }
+        // Enter/Space on Edit, Delete, Save or Cancel press that button.
+        if (Notes.isEditing() || e.key === 'Enter' || e.key === ' ') return;
+      }
       if (e.key === 'Escape') {
         if (!$('settings-overlay').classList.contains('hidden')) { $('settings-overlay').classList.add('hidden'); return; }
         if (!$('screen-quiz').classList.contains('hidden') && quiz && !quiz.awaitingContinue) { revealSkip(); e.preventDefault(); return; }
@@ -845,17 +1078,32 @@
         if (key === 'l' && !$('btn-lessons').disabled) { $('btn-lessons').click(); e.preventDefault(); return; }
         if (key === 'r' && !$('btn-reviews').disabled) { $('btn-reviews').click(); e.preventDefault(); return; }
         if (key === 'e' && !$('btn-extra').disabled) { $('btn-extra').click(); e.preventDefault(); return; }
+        if (key === 'c' && !$('btn-sentences').disabled) { $('btn-sentences').click(); e.preventDefault(); return; }
+        if (key === 'w' && isShown('btn-writing') && !$('btn-writing').disabled) { $('btn-writing').click(); e.preventDefault(); return; }
       }
       // lesson navigation: arrows or vim h/l, Q to quit (no text input on this screen)
       if (!$('screen-lesson').classList.contains('hidden')) {
+        if (key === 'n' && lessonNote) { lessonNote.edit(); e.preventDefault(); return; }
         if (e.key === 'Enter' || e.key === 'ArrowRight' || key === 'l') { lessonNext(); e.preventDefault(); return; }
         if (e.key === 'ArrowLeft' || key === 'h') { lessonPrev(); e.preventDefault(); return; }
         if (key === 'q') { document.querySelector('#screen-lesson .btn-quit-session').click(); e.preventDefault(); return; }
       }
       // quiz continue: input is disabled while awaiting continue, so letter shortcuts are safe here
       if (!$('screen-quiz').classList.contains('hidden') && quiz && quiz.awaitingContinue) {
+        if (key === 'n' && quiz.note) { quiz.note.edit(); e.preventDefault(); return; }
         if (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' ' || key === 'l' || key === 'j') { advance(); e.preventDefault(); return; }
         if (key === 'q') { document.querySelector('#screen-quiz .btn-quit-session').click(); e.preventDefault(); return; }
+      }
+      // writing: Enter, Space or → shows the kanji; then only 1 and 2 grade, so
+      // a second Enter can't score the card by accident.
+      if (writing && isShown('screen-writing')) {
+        const onTool = e.target.closest && e.target.closest('.writing-tools, .btn-quit-session, .app-header, #writing-grade-row');
+        const press = e.key === 'Enter' || e.key === ' ';
+        if (press && onTool) return; // the focused button's own key press
+        if (e.repeat) return;
+        if (writing.card.state === 'writing' && (press || e.key === 'ArrowRight')) { revealWriting(); e.preventDefault(); return; }
+        if (writing.card.state === 'revealed' && (key === '1' || key === '2')) { gradeWriting(key === '2'); e.preventDefault(); return; }
+        if (key === 'q') { document.querySelector('#screen-writing .btn-quit-session').click(); e.preventDefault(); return; }
       }
       // summary: Enter/Space/D go back to the dashboard, R redrills misses (no text input on this screen)
       if (!$('screen-summary').classList.contains('hidden')) {
@@ -1036,6 +1284,8 @@
     $('btn-lessons').addEventListener('click', startLessons);
     $('btn-reviews').addEventListener('click', () => startQuiz(dueReviews(now()), 'review'));
     $('btn-extra').addEventListener('click', () => startQuiz(learnedActive(), 'extra'));
+    $('btn-sentences').addEventListener('click', startSentences);
+    $('btn-writing').addEventListener('click', startWriting);
     $('btn-lesson-next').addEventListener('click', lessonNext);
     $('btn-lesson-prev').addEventListener('click', lessonPrev);
     $('btn-home-title').addEventListener('click', () => { quiz = null; show('dashboard'); renderDashboard(); });
@@ -1119,6 +1369,7 @@
     initUpdateButton();
     initInput();
     initButtons();
+    initWriting();
     initLevelControls();
     // Voice input is optional progressive enhancement — if js/speech.js
     // failed to load or execute for any reason, initMic() would throw on
@@ -1134,6 +1385,7 @@
       return;
     }
     renderDashboard();
+    if (Progress.settings().writingPractice) loadStrokes();
   }
 
   document.addEventListener('DOMContentLoaded', main);

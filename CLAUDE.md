@@ -154,6 +154,8 @@ included) and is the only accepted answer for that prompt — see **Grading**.
 - **Sentence practice** runs in the typed quiz as mode `'sentence'`, with items of
   type `'sentence'` and ids `s:字` that match no SRS record; `isPractice()` keeps
   it out of the answer stats. Feedback must not contain the expected reading.
+  A word is asked once all its kanji are learned, on purpose without waiting for
+  its own vocabulary lesson.
 
 ### SRS model
 

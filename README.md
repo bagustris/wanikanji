@@ -44,8 +44,9 @@ Live: https://bagustris.github.io/wanikanji
   highlighted; type how that word is read there. The reading, translation and
   audio appear only after you answer. A reading the kanji or word has elsewhere
   gets a hint, not a miss. Ten sentences at a time, from words whose kanji you
-  have all learned. Practice only: it never changes the SRS or your stats, and
-  the question-type filter doesn't apply. 1,843 sentences.
+  have all learned; the word's own vocabulary lesson can come later. Practice
+  only: it never changes the SRS or your stats, and the question-type filter
+  doesn't apply. 1,844 sentences.
 - **Item info** after answering: example words + a sentence for that kanji.
   Toggleable.
 - **Progression gating:** a level is passed (unlocking the next) once 90% of

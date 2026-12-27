@@ -22,6 +22,8 @@
   --qtype-meaning: #c2740a;
   --warn-bg: #fff4d6;
   --warn-fg: #7a5c00;
+  --note-bg: #fff9df;        /* memory aids: pale yellow, see DESIGN.md */
+  --note-border: #ecd98a;
   --danger-bg: #ffdad6;      /* error-container */
   --danger-fg: #93000a;      /* on-error-container */
 
@@ -77,6 +79,8 @@
     --qtype-meaning: #e0a53a;
     --warn-bg: #4a3c14;
     --warn-fg: #f0cf7a;
+    --note-bg: #2b2716;
+    --note-border: #5c5026;
     --danger-bg: #4a1f1f;
     --danger-fg: #f5b8b8;
   }
@@ -335,6 +339,24 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .item-info .info-words h4 { color: var(--kanji); }
 .item-info .info-sentence { border-color: var(--accent); }
 .item-info .info-sentence h4 { color: var(--accent); }
+
+/* Memory aids (the learner's own note on a kanji) */
+.note { margin: 0.8rem 0 0; padding: 0.6rem 0.8rem; text-align: left; background: var(--note-bg); border: 1px solid var(--note-border); border-radius: var(--radius-sm); }
+.note.note-empty { background: none; border: 0; padding: 0; text-align: center; }
+.note-title { display: block; margin: 0 0 0.3rem; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.note-text { margin: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
+.note-input { width: 100%; font: inherit; font-size: 0.95rem; padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: var(--fg); }
+.note-hint, .note-message { margin: 0.35rem 0 0; font-size: 0.75rem; color: var(--muted); }
+.note-message { color: var(--incorrect); }
+.note-actions { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.4rem; }
+.note-actions .secondary-btn { padding: 0.4rem 0.9rem; }
+.note-delete:hover { color: var(--incorrect); }
+.note .link-btn:focus-visible, .note-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Sentence practice: the sentence reads as text, the asked word stands out */
+.quiz-sentence { font-size: 1.6rem; line-height: 1.7; color: var(--fg); overflow-wrap: anywhere; }
+.quiz-sentence .ctx-target { color: var(--kanji); font-weight: 700; background: color-mix(in srgb, var(--kanji) 14%, transparent); border-bottom: 2px solid var(--kanji); padding: 0 0.15rem; }
+.badge-sentence { background: var(--fill-accent); }
 
 /* Summary */
 .summary-stats { display: flex; gap: 0.8rem; justify-content: center; margin: 1rem 0; }

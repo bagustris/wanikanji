@@ -67,6 +67,7 @@
       <p class="about-note">
         <kbd>D</kbd> Dashboard (from anywhere) · <kbd>S</kbd> Settings ·
         <kbd>L</kbd> Lessons · <kbd>R</kbd> Reviews · <kbd>E</kbd> Extra study ·
+        <kbd>C</kbd> Sentence practice · <kbd>N</kbd> Memory aid ·
         <kbd>Q</kbd> Quit session · <kbd>Esc</kbd> Reveal answer / close ·
         <kbd>Enter</kbd> Submit / Continue · <kbd>Alt</kbd>+<kbd>M</kbd> Voice input
       </p>
@@ -115,6 +116,9 @@
     </p>
     <button id="btn-extra" class="extra-btn" disabled>
       追加学習<span>Extra Study — practice learned items now (counts from halfway through the wait) · E</span>
+    </button>
+    <button id="btn-sentences" class="extra-btn" disabled>
+      例文で読む<span>Sentence practice — type how the highlighted word is read (never changes your SRS) · C</span>
     </button>
 
     <h2 class="section-heading">SRSステージ<span>SRS stages</span></h2>
@@ -169,6 +173,7 @@
       </form>
       <p id="quiz-feedback" class="quiz-feedback" role="status" aria-live="polite"></p>
       <div id="item-info" class="hidden"></div>
+      <div id="item-note" class="note hidden"></div>
       <button id="quiz-continue" class="quiz-continue hidden" type="button">つづける<span>Enter / L / J / →</span></button>
     </div>
   </section>
@@ -191,6 +196,8 @@
 <script src="js/speech.js"></script>
 <script src="js/progress.js"></script>
 <script src="js/data.js"></script>
+<script src="js/notes.js"></script>
+<script src="js/sentence-practice.js"></script>
 <script src="js/app.js"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

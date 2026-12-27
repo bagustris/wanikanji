@@ -5,6 +5,18 @@ release merged that day, `.2` for the next). They are stamped automatically when
 a PR is merged to `main` (see `scripts/bump-version.py`), so describe your change
 under `## [Unreleased]`. Settings → About shows the latest version below.
 
+## [Unreleased]
+
+### Added
+- **Your own memory aids**: an optional one-line note per kanji, on the lesson card
+  and after a miss. Hidden in quizzes until that kanji's questions are settled.
+- **Sentence practice** (C): type how the highlighted word is read in a real
+  sentence. Practice only; the SRS doesn't change.
+
+### Changed
+- "Reset all progress" keeps your memory aids.
+- README: vocabulary has been part of the SRS for a while; it now says so.
+
 ## [2026-12-25.1]
 
 ### Added

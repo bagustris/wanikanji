@@ -4,7 +4,8 @@ const CACHE_PREFIX = 'wanikanji-';
 const CORE_ASSETS = [
   '.', 'index.html', 'style.css', 'manifest.json', 'icon.svg', 'CHANGELOG.md',
   'js/kana.js', 'js/grading.js', 'js/srs.js', 'js/speech.js',
-  'js/progress.js', 'js/data.js', 'js/app.js',
+  'js/progress.js', 'js/data.js', 'js/notes.js', 'js/sentence-practice.js',
+  'js/app.js',
   'data/kanji.json', 'data/radicals.json',
 ];
 

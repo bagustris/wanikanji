@@ -15,10 +15,12 @@ const fs = require('fs');
 const path = require('path');
 const { deriveContext } = require('./furigana.js');
 const { deriveReadings } = require('./kun-readings.js');
+const { katakanaToHiragana } = require('../js/speech.js');
 
 const ROOT = path.join(__dirname, '..');
 const KD_KANJI = path.join(ROOT, 'vendor', 'kanji-data', 'kanji');
 const KD_SENTENCES = path.join(ROOT, 'vendor', 'kanji-data', 'sentences');
+const KD_WORDS = path.join(ROOT, 'vendor', 'kanji-data', 'words');
 const OUT = path.join(ROOT, 'data');
 const MAX_LEVEL = 60;
 
@@ -106,9 +108,26 @@ function buildKanjiDrillIndex() {
   return { words, sents };
 }
 
+// word -> every reading the source lists for it: kanji-data's word files plus
+// the example words above.
+function buildWordReadings(words) {
+  const out = {};
+  const add = (word, reading) => {
+    const r = (reading || '').replace(/\./g, '');
+    if (r) (out[word] = out[word] || new Set()).add(r);
+  };
+  for (let g = 1; g <= 9; g++) {
+    const f = path.join(KD_WORDS, `kyoiku-words${g}.json`);
+    if (fs.existsSync(f)) for (const w of readJSON(f)) (w.readings || []).forEach(r => add(w.word, r));
+  }
+  for (const list of Object.values(words)) for (const w of list) add(w.word, w.reading);
+  return out;
+}
+
 function main() {
   const wk = readJSON(path.join(ROOT, 'kanji-wanikani.json'));
   const { words, sents } = buildKanjiDrillIndex();
+  const wordReadings = buildWordReadings(words);
 
   const kanji = [];
   const radicalKanji = {};   // name -> [chars]
@@ -185,6 +204,10 @@ function main() {
     // its own) is available to derive from too.
     const context = standalone ? null : deriveContext(ch, examples, readingsByChar);
 
+    const others = sPref
+      ? [...(wordReadings[sPref.target] || [])].filter(r => katakanaToHiragana(r) !== katakanaToHiragana(sPref.targetReading))
+      : [];
+
     kanji.push({
       char: ch,
       level: lvl,
@@ -196,7 +219,16 @@ function main() {
       acceptReadings,
       radicals: rads,
       examples,
-      sentence: sPref ? { sentence: sPref.sentence, translation: sPref.translation } : null,
+      sentence: sPref ? {
+        sentence: sPref.sentence,
+        translation: sPref.translation,
+        target: sPref.target,
+        reading: sPref.targetReading,
+        gloss: sPref.targetGloss,
+        // Other ways the same word is read elsewhere (怒る: おこる, いかる), so
+        // sentence practice can tell a real reading from a mistake.
+        ...(others.length ? { otherReadings: others } : {}),
+      } : null,
       standalone,
       context,
     });

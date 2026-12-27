@@ -1,7 +1,7 @@
 # Credits & data attribution
 
-WaniKanji generates its runtime data (`data/kanji.json`, `data/radicals.json`,
-`data/strokes.json`) from the sources below, with the scripts in `tools/`.
+WaniKanji generates its runtime data (`data/kanji.json`, `data/radicals.json`)
+from the sources below via [`tools/build-data.js`](tools/build-data.js).
 
 ## WaniKani kanji metadata (`kanji-wanikani.json`)
 
@@ -52,15 +52,6 @@ radical glyphs comes from
 - Radicals WaniKani renders as custom images (no Unicode `character`) are not
   reproduced here; they are omitted from the curriculum. "WaniKani" and its
   radical names/artwork are property of [Tofugu / WaniKani](https://www.wanikani.com/).
-
-## Stroke order (`data/strokes.json`)
-
-Stroke paths come from [KanjiVG](http://kanjivg.tagaini.net), via the kanji-data
-submodule, packed into one file by [`tools/build-strokes.js`](tools/build-strokes.js).
-
-- Copyright © Ulrich Apel.
-- Licence: **CC BY-SA 3.0** — <https://creativecommons.org/licenses/by-sa/3.0/>
-- `data/strokes.json` is a derived work and stays under the same licence.
 
 ## Language facts
 

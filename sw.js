@@ -1,13 +1,11 @@
 const CACHE_VERSION = 'wanikanji-v2026-12-25.1';
 // Every app on this origin shares CacheStorage: only ever delete our own caches.
 const CACHE_PREFIX = 'wanikanji-';
-// data/strokes.json is not listed: only writing practice needs its 1.7 MB. The
-// app fetches it while that setting is on, and the fetch handler caches it.
 const CORE_ASSETS = [
   '.', 'index.html', 'style.css', 'manifest.json', 'icon.svg', 'CHANGELOG.md',
   'js/kana.js', 'js/grading.js', 'js/srs.js', 'js/speech.js',
   'js/progress.js', 'js/data.js', 'js/notes.js', 'js/sentence-practice.js',
-  'js/writing.js', 'js/writing-pad.js', 'js/app.js',
+  'js/app.js',
   'data/kanji.json', 'data/radicals.json',
 ];
 

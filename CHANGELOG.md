@@ -12,8 +12,6 @@ under `## [Unreleased]`. Settings → About shows the latest version below.
   and after a miss. Hidden in quizzes until that kanji's questions are settled.
 - **Sentence practice** (C): type how the highlighted word is read in a real
   sentence. Practice only; the SRS doesn't change.
-- **Writing practice** (W): write learned kanji from memory, on paper or on screen,
-  then compare with the stroke order. Off by default; turn it on in Settings.
 
 ### Changed
 - "Reset all progress" keeps your memory aids.

@@ -3,9 +3,8 @@
   'use strict';
   const KEY = 'wanikanji.v1';
   // Kept apart from KEY: an older version of the app still open in another tab
-  // rewrites KEY with only the fields it knows, which would drop these.
-  const NOTES_KEY = 'wanikanji.notes.v1';     // kanji id -> memory aid (text)
-  const WRITING_KEY = 'wanikanji.writing.v1'; // kanji id -> writing record
+  // rewrites KEY with only the fields it knows, which would drop them.
+  const NOTES_KEY = 'wanikanji.notes.v1'; // kanji id -> memory aid (text)
   const DEFAULT_SETTINGS = {
     showItemInfo: true,   // show example words + sentence after answering
     autoAdvance: false,   // advance automatically after a correct answer
@@ -16,7 +15,6 @@
     batchSize: 5,         // items introduced per lesson batch
     unlockedLevel: 1,     // levels up to this one are open without passing the previous
     lessonLevel: null,    // when set, lessons are drawn only from this level
-    writingPractice: false, // offer writing from memory on the dashboard
   };
 
   function load() {
@@ -73,15 +71,12 @@
       return memory === null;
     };
     return {
-      all: read,
       get: (id) => read()[id],
       set: (id, value) => write({ ...read(), [id]: value }),
       remove: (id) => { const data = { ...read() }; delete data[id]; return write(data); },
-      clear: () => write({}),
     };
   }
   const notes = sideStore(NOTES_KEY, v => typeof v === 'string' && v !== '');
-  const writing = sideStore(WRITING_KEY, v => !!v && typeof v === 'object' && Number.isFinite(v.last));
 
   return (root.Progress = {
     all() { return state; },
@@ -101,11 +96,8 @@
     // text deletes the note. Returns false when it could not be stored.
     note(id) { return notes.get(id) || ''; },
     setNote(id, text) { return text ? notes.set(id, text) : notes.remove(id); },
-    // Writing-practice records, equally separate from the SRS record.
-    writing() { return writing.all(); },
-    setWriting(id, record) { return writing.set(id, record); },
     // Clears progress. Memory aids are the learner's own text, so they stay.
-    reset() { writing.clear(); state = { items: {}, settings: { ...DEFAULT_SETTINGS }, lifetime: { answered: 0, correct: 0 } }; save(); },
+    reset() { state = { items: {}, settings: { ...DEFAULT_SETTINGS }, lifetime: { answered: 0, correct: 0 } }; save(); },
     // Re-read localStorage now: lets a quiz start from the latest settings even
     // if another tab's `storage` event hasn't been delivered yet. Skipped when
     // the last save failed, since storage is then older than memory and

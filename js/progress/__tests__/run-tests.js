@@ -57,7 +57,7 @@ test('reload resumes once a later save succeeds', () => {
   assert.strictEqual(Progress.settings().questionFilter, 'meaning');
 });
 
-// --- memory aids and writing records: separate storage ---
+// --- memory aids: separate storage ---
 test('notes: create, edit, delete', () => {
   assert.strictEqual(Progress.note('k:休'), '');
   assert.ok(Progress.setNote('k:休', 'person by a tree'));
@@ -69,11 +69,10 @@ test('notes: create, edit, delete', () => {
   assert.strictEqual(side['wanikanji.notes.v1'], '{}');
 });
 
-test('notes and writing never touch the SRS record', () => {
+test('notes never touch the SRS record', () => {
   Progress.setItem('k:休', { stage: 3 });
   const before = stored;
   Progress.setNote('k:休', 'x');
-  Progress.setWriting('k:休', { seen: 1, ok: 1, last: 5, lastOk: true });
   assert.strictEqual(stored, before);
 });
 
@@ -91,31 +90,25 @@ test('a note saved in another tab is not overwritten', () => {
   assert.strictEqual(Progress.note('k:木'), 'other tab');
 });
 
-test('reset clears writing records and keeps notes', () => {
+test('reset keeps notes', () => {
   Progress.setNote('k:休', 'x');
-  Progress.setWriting('k:休', { seen: 1, ok: 0, last: 5, lastOk: false });
   Progress.reset();
-  assert.deepStrictEqual(Progress.writing(), {});
   assert.strictEqual(Progress.note('k:休'), 'x');
 });
 
-test('old progress loads as before, with the new setting off', () => {
+test('old progress loads as before', () => {
   stored = JSON.stringify({ items: { 'k:一': { stage: 4 } }, settings: { batchSize: 3 }, lifetime: { answered: 9, correct: 8 } });
   Progress.reload();
   assert.strictEqual(Progress.getItem('k:一').stage, 4);
   assert.strictEqual(Progress.settings().batchSize, 3);
-  assert.strictEqual(Progress.settings().writingPractice, false);
   assert.strictEqual(Progress.lifetime().answered, 9);
   assert.strictEqual(Progress.note('k:一'), '');
-  assert.deepStrictEqual(Progress.writing(), {});
 });
 
-test('damaged side records are ignored', () => {
+test('a damaged notes record is ignored', () => {
   for (const bad of ['{', '[]', 'null', '"x"', '{"k:休":5}']) {
     side['wanikanji.notes.v1'] = bad;
-    side['wanikanji.writing.v1'] = bad;
     assert.strictEqual(Progress.note('k:休'), '');
-    assert.deepStrictEqual(Progress.writing(), {});
   }
 });
 

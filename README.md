@@ -46,13 +46,6 @@ Live: https://bagustris.github.io/wanikanji
   gets a hint, not a miss. Ten sentences at a time, from words whose kanji you
   have all learned. Practice only: it never changes the SRS or your stats, and
   the question-type filter doesn't apply. 1,843 sentences.
-- **Writing practice** (書く練習, **W**; off by default, turn it on in Settings):
-  see the meaning, the readings and a word with the kanji blanked out (〇み
-  やすみ), write the kanji on paper or on screen, then compare it with the model
-  in stroke order and say yourself whether you got it. Nothing is recognised
-  automatically. It keeps its own record, so missed kanji come first next time,
-  and never touches the SRS. 64 kanji have no stroke data and show the plain
-  character; 12 are skipped because their prompt describes another kanji too.
 - **Item info** after answering: example words + a sentence for that kanji.
   Toggleable.
 - **Progression gating:** a level is passed (unlocking the next) once 90% of
@@ -114,7 +107,6 @@ app), by:
 ```bash
 git submodule update --init   # first time only
 node tools/build-data.js
-node tools/build-strokes.js   # data/strokes.json, from KanjiVG (writing practice)
 ```
 
 ### Radical glyphs
@@ -145,8 +137,8 @@ on lessons/reviews since radicals don't gate anything.
 ## Scope / roadmap
 
 All 60 WaniKani levels are included, with vocabulary as SRS items, your own
-memory aids, sentence practice and optional writing practice. Not yet included:
-recorded audio readings, ready-made mnemonics, meaning questions in sentence
-practice, cross-device sync, and the ~119 omitted radicals
+memory aids and sentence practice. Not yet included: recorded audio readings,
+ready-made mnemonics, meaning questions in sentence practice, cross-device sync,
+and the ~119 omitted radicals
 (custom-art with no Unicode, or renamed in the source). See `PLAN.md` for the
 full design and `GOAL.md` for the acceptance criteria.

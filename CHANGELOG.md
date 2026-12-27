@@ -5,7 +5,7 @@ release merged that day, `.2` for the next). They are stamped automatically when
 a PR is merged to `main` (see `scripts/bump-version.py`), so describe your change
 under `## [Unreleased]`. Settings → About shows the latest version below.
 
-## [Unreleased]
+## [2026-12-27.1]
 
 ### Added
 - **Your own memory aids**: an optional one-line note per kanji, on the lesson card

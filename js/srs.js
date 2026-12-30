@@ -153,9 +153,59 @@
     return state && state.dueAt != null && state.dueAt <= nowMs && !isBurned(state.stage);
   }
 
+  // ---- planning a session: which items, in which order ----
+  const SET_SIZE = 10;
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  // The next Extra Study set out of [{ state, fast }]: first the items that can
+  // earn credit now, the closest to due first, then the ones missed most.
+  // Ties are random.
+  function pickPractice(entries, nowMs, n = SET_SIZE) {
+    const missRate = ({ correct = 0, incorrect = 0 }) => incorrect / (correct + incorrect || 1);
+    return shuffle(entries.map(entry => ({ entry, state: entry.state, credit: canCredit(entry.state, nowMs, entry.fast) })))
+      .sort((a, b) => b.credit - a.credit || (a.credit && a.state.dueAt - b.state.dueAt) || missRate(b.state) - missRate(a.state))
+      .slice(0, n)
+      .map(x => x.entry);
+  }
+
+  // Blocked, not interleaved, by priority tier — reading before meaning for
+  // the same type (a fresh reading shouldn't be spoiled by having just
+  // typed the meaning), and vocab before kanji within each (reading real
+  // words transfers to actual text more directly than isolated-glyph
+  // drilling, so it's reinforced first): vocab reading, vocab meaning,
+  // kanji meaning, kanji reading. Each tier is shuffled internally.
+  function priorityTier(item, qtype) {
+    if (item.type === 'vocab') return qtype === 'reading' ? 0 : 1;
+    return qtype === 'meaning' ? 2 : 3;
+  }
+
+  // The questions of a quiz. An item is only saved once all its questions are
+  // answered, so the tiers run over SET_SIZE items at a time: quitting a long
+  // session loses the unfinished answers of one block, not of everything.
+  function quizQueue(items) {
+    const mixed = shuffle([...items]);
+    const queue = [];
+    for (let i = 0; i < mixed.length; i += SET_SIZE) {
+      const tiers = [[], [], [], []];
+      for (const item of mixed.slice(i, i + SET_SIZE)) {
+        for (const qtype of item.questions) tiers[priorityTier(item, qtype)].push({ id: item.id, qtype });
+      }
+      queue.push(...tiers.flatMap(shuffle));
+    }
+    return queue;
+  }
+
   return {
-    STAGES, GURU, MAX_STAGE, MIN_STAGE,
+    STAGES, GURU, MAX_STAGE, MIN_STAGE, SET_SIZE,
     stageName, isGuru, isBurned, isFastLevel, hasPassed, guruProgress, canCredit, practiceMiss, creditPractice, category,
     nextStage, nextDueAt, streakMultiplier, applyReview, newItem, isDue,
+    shuffle, pickPractice, quizQueue,
   };
 });

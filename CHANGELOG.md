@@ -5,6 +5,54 @@ release merged that day, `.2` for the next). They are stamped automatically when
 a PR is merged to `main` (see `scripts/bump-version.py`), so describe your change
 under `## [Unreleased]`. Settings → About shows the latest version below.
 
+## [Unreleased]
+
+### Added
+- **Backup** (Settings, at the bottom): save your progress, settings and memory
+  aids to a file, and restore them here or on another device. Restoring asks
+  first and keeps a copy of what it replaces. The dashboard now says so when the
+  browser can't save your progress.
+- **Tap a word to hear it** (or **P**): the reading on a vocab card, and the
+  example words.
+- **わからない · Show answer** button in quizzes, for phones without an Esc key.
+- A wrong meaning that belongs to a word you have learned is named: "month = 月".
+
+### Changed
+- **Extra Study comes in sets of ten**: first what can count as a review now, then
+  what you miss most. "つづける · 10 more" goes on with other items.
+- **Reviews are asked in blocks of ten items**, so quitting a long session loses at
+  most the unfinished ones.
+- **More everyday readings are accepted**, such as 開く あく, 良い いい, 何か なんか
+  and 白髪 しらが. The cards of 怒る, 昨日, 足跡, 汚す and 汚れる now show おこる,
+  きのう, あしあと, よごす and よごれる first, and 弾く is ひく "play (an instrument)".
+  A reading that makes it another word (一日 ついたち) gets a hint, not a miss.
+
+### Fixed
+- Typing "onna", "minna" or "sannin" gave おんあ, みんあ, さんいん and was wrong.
+  "shimbun" works too.
+- Another word's meaning no longer passes as a typo: 減 "increase", 木曜日
+  "tuesday", 口 "month". Another form of the same word does: "health" for 健全な.
+- "to eat" for 食べる, "stand" for 立つ, "west" for 西洋 and "grandfather" for 祖父
+  are correct, and so is every meaning shown for a word on any kanji card.
+- Meanings with a comma inside brackets were cut in two: 脱ぐ was "take off
+  (clothes" and accepted "shoes".
+- 徹, 撤, 抹, 錯 and 窒 couldn't be answered in romaji; てつ now counts for the てっ
+  of 徹底. A small っ can be typed as "xtsu".
+- Half-typed romaji or kanji in a reading answer ask again instead of counting as
+  a miss, full-width letters work, and pressing Enter again on the same wrong
+  answer isn't another miss.
+- After a kanji's meaning question, the example words no longer show the reading
+  that is asked next.
+- An open dashboard now notices when reviews fall due.
+- Phones: the dashboard, the Extra Study summary and some example words were wider
+  than the screen.
+- After finishing a focused level, Lessons goes on with the next one.
+- Esc while a Japanese IME is converting no longer reveals the answer.
+- Enter on a focused button presses that button.
+- Typing "ni" in the middle of a reading gives に, not んい.
+- With auto-advance on, an old timer could cut the next session's first answer short.
+- 尺八 is only "bamboo flute".
+
 ## [2026-12-27.1]
 
 ### Added

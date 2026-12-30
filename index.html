@@ -67,7 +67,7 @@
       <p class="about-note">
         <kbd>D</kbd> Dashboard (from anywhere) · <kbd>S</kbd> Settings ·
         <kbd>L</kbd> Lessons · <kbd>R</kbd> Reviews · <kbd>E</kbd> Extra study ·
-        <kbd>C</kbd> Sentence practice · <kbd>N</kbd> Memory aid ·
+        <kbd>C</kbd> Sentence practice · <kbd>N</kbd> Memory aid · <kbd>P</kbd> Listen ·
         <kbd>Q</kbd> Quit session · <kbd>Esc</kbd> Reveal answer / close ·
         <kbd>Enter</kbd> Submit / Continue · <kbd>Alt</kbd>+<kbd>M</kbd> Voice input
       </p>
@@ -86,6 +86,15 @@
       <p class="about-app">ワニ漢字 — WaniKanji <span class="about-version" id="about-version">v2026-12-27.1</span></p>
       <p class="about-note">WaniKani-style typed kanji trainer · Levels 1–60 · progress stored locally.</p>
     </div>
+    <div class="settings-row settings-row-column">
+      <span class="settings-row-label">バックアップ<span>Backup</span></span>
+      <div class="settings-buttons">
+        <button id="btn-backup-save" type="button" class="secondary-btn">保存<span>Save</span></button>
+        <button id="btn-backup-restore" type="button" class="secondary-btn">読み込む<span>Restore</span></button>
+      </div>
+      <input id="backup-file" type="file" accept=".json,application/json" class="hidden" aria-label="Backup file">
+      <p id="backup-hint" class="about-note hidden" role="status" aria-live="polite"></p>
+    </div>
   </div>
 </div>
 
@@ -98,6 +107,7 @@
 
   <!-- Dashboard -->
   <section id="screen-dashboard" class="screen">
+    <p id="unsaved-warning" class="banner-warning hidden" role="status">保存できません — Your latest progress is not saved: this browser's storage is full or blocked. Save a backup in Settings.</p>
     <div class="cta-row">
       <button id="btn-lessons" class="cta-btn cta-lessons" disabled>
         <span class="cta-head"><span class="cta-label">レッスン<span> Lessons available</span></span><span class="cta-dot"></span></span>
@@ -115,7 +125,7 @@
       <button id="lesson-focus-clear" type="button" class="link-btn" aria-label="Clear lesson focus">&times;</button>
     </p>
     <button id="btn-extra" class="extra-btn" disabled>
-      追加学習<span>Extra Study — practice learned items now (counts from halfway through the wait) · E</span>
+      追加学習<span>Extra Study — practice 10 learned items now (counts from halfway through the wait) · E</span>
     </button>
     <button id="btn-sentences" class="extra-btn" disabled>
       例文で読む<span>Sentence practice — type how the highlighted word is read (never changes your SRS) · C</span>
@@ -172,6 +182,7 @@
         <p id="quiz-mic-status" class="quiz-mic-status hidden" role="status" aria-live="polite"></p>
       </form>
       <p id="quiz-feedback" class="quiz-feedback" role="status" aria-live="polite"></p>
+      <button id="quiz-reveal" type="button" class="link-btn">わからない<span>Show answer · Esc</span></button>
       <div id="item-info" class="hidden"></div>
       <div id="item-note" class="note hidden"></div>
       <button id="quiz-continue" class="quiz-continue hidden" type="button">つづける<span>Enter / L / J / →</span></button>
@@ -185,6 +196,7 @@
     <div id="summary-items" class="summary-items"></div>
     <div class="session-actions">
       <button id="btn-summary-redrill" class="secondary-btn hidden">間違いだけ復習<span>Redrill misses · R</span></button>
+      <button id="btn-summary-more" class="secondary-btn hidden">つづける<span></span></button>
       <button id="btn-summary-home" class="primary-btn">ダッシュボードへ<span>Back to dashboard · D / Enter</span></button>
     </div>
   </section>

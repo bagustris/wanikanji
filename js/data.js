@@ -6,11 +6,81 @@
 (function (root) {
   'use strict';
 
-  // Common number-word variants. The first reading in a source record remains
-  // primary for Strict readings; these are accepted alternatives otherwise.
+  // The everyday reading of a word whose example gives a rarer one, or doesn't
+  // match its own gloss (弾く ひく "snap"). It becomes the reading and first
+  // meaning on the card; what the example says is still accepted.
+  const VOCAB_MAIN_USE = {
+    '怒る': { reading: 'おこる', gloss: 'get angry, scold' },
+    '昨日': { reading: 'きのう', gloss: 'yesterday' },
+    '足跡': { reading: 'あしあと', gloss: 'footprints' },
+    '汚す': { reading: 'よごす', gloss: 'make dirty' },
+    '汚れる': { reading: 'よごれる', gloss: 'get dirty, become dirty' },
+    '弾く': { reading: 'ひく', gloss: 'play (an instrument)' },
+    '卓見': { reading: 'たっけん', gloss: 'penetration, excellent idea' },
+  };
+
+  // Other readings of the same word with the same meaning. The first reading in
+  // a source record remains primary for Strict readings; these are accepted
+  // alternatives otherwise. Only add readings found in a dictionary.
   const VOCAB_READING_ALIASES = {
     '十四': ['じゅうよん', 'じゅうし'],
     '十七': ['じゅうなな', 'じゅうしち'],
+    '東京都23区': ['とうきょうとにじゅうさんく'],
+    '開く': ['あく'],
+    '弾く': ['はじく'],
+    '良い': ['いい'],
+    '描く': ['かく'],
+    '得る': ['うる'],
+    '避ける': ['よける'],
+    '堪える': ['こらえる', 'こたえる'],
+    '脅かす': ['おびやかす'],
+    '寂しい': ['さみしい'],
+    '鈍い': ['のろい'],
+    '逝く': ['ゆく'],
+    '居る': ['おる'],
+    '燃す': ['もやす'],
+    '何か': ['なんか'],
+    'その他': ['そのほか'],
+    '毎月': ['まいげつ'],
+    '昨夜': ['ゆうべ'],
+    '夕飯': ['ゆうめし'],
+    '悪口': ['わるぐち'],
+    '白髪': ['しらが'],
+    '博士': ['はかせ'],
+    '故郷': ['ふるさと'],
+    '工場': ['こうば'],
+    '牧場': ['まきば'],
+    '派出所': ['はしゅつじょ'],
+    '宝物': ['ほうもつ'],
+    '黄金': ['こがね'],
+    '根元': ['こんげん'],
+    '両端': ['りょうたん'],
+    '唯一': ['ゆいつ'],
+    '塩水': ['えんすい'],
+    '泥水': ['どろみず'],
+    '逆効果': ['ぎゃっこうか'],
+    '分泌': ['ぶんぴ'],
+    '卵形': ['らんけい'],
+    '鋼板': ['こうばん'],
+  };
+
+  // Readings that make the same spelling another word. Not accepted, but not a
+  // mistake to penalise either: the quiz says so and asks again.
+  const VOCAB_OTHER_READINGS = {
+    '一日': ['ついたち'],
+    '止める': ['やめる', 'とどめる'],
+    '止まる': ['とどまる'],
+    '被る': ['かぶる'],
+    '仮名': ['かめい'],
+    '降る': ['くだる'],
+    '潜る': ['くぐる'],
+    '包む': ['くるむ'],
+    '摘む': ['つまむ'],
+    '解く': ['ほどく'],
+    '解ける': ['ほどける'],
+    '甘い': ['うまい'],
+    '緩い': ['ぬるい'],
+    '臭い': ['におい'],
   };
 
   // Extra accepted meanings beyond the source gloss (e.g. plural/singular
@@ -71,6 +141,22 @@
     // People counters (三人, 五人, ...): glossed "5 people", so accept
     // "persons" too. The grader already treats "five" and "5" alike.
     if (n > 1) VOCAB_MEANING_ALIASES[kj + '人'] = [`${n} persons`];
+  }
+
+  // "take off (clothes, shoes) [v.t.]" -> ["take off (clothes, shoes)"]: the
+  // [tag] goes, and a comma inside brackets or a number separates nothing.
+  function splitGloss(gloss) {
+    return gloss.replace(/\s*\[[^\]]*\]|\]/g, '').split(/,(?![0-9])(?![^()]*\))/)
+      .map(s => s.trim()).filter(Boolean);
+  }
+  // The same meaning written twice ("the West", "the west") is listed once.
+  function uniqueMeanings(list) {
+    const seen = new Map();
+    for (const m of list) {
+      const key = m.toLowerCase().replace(/[.']/g, '').replace(/-/g, ' ');
+      if (!seen.has(key)) seen.set(key, m);
+    }
+    return [...seen.values()];
   }
 
   const Data = {
@@ -136,44 +222,48 @@
     // sourced separately — real words built from kanji already in the
     // curriculum, so a word's level is the highest level among its
     // component kanji and it unlocks once those kanji are learned (see
-    // prereqMet in app.js). Deduped by word text since the same word can
-    // appear as an example under more than one of its component kanji.
+    // prereqMet in app.js). The same word can be an example under several of
+    // its kanji, glossed or read differently: it becomes one item that shows
+    // the first reading and meaning and accepts them all.
     _buildVocabItems() {
-      const stripTag = s => s.replace(/\s*\[[^\]]*\]\s*$/, '').trim();
-      const seen = new Set();
+      const uses = new Map(); // word -> its examples, in order
       for (const k of this.kanji) {
         for (const w of k.examples || []) {
           // A leading "*" in the source data flags an irregular/jukujikun
           // reading word — it's a data marker, not part of the word itself.
           const word = w.word.replace(/^\*/, '');
-          if (seen.has(word) || [...word].length < 2) continue;
-          seen.add(word);
-          const componentKanji = [...new Set([...word])]
-            .filter(ch => this.byId['k:' + ch]);
-          if (!componentKanji.length) continue;
-          const level = Math.max(...componentKanji.map(ch => this.byId['k:' + ch].level));
-          const meanings = [...new Set([
-            ...w.gloss.split(/,(?![0-9])/).map(stripTag).filter(Boolean),
-            ...(VOCAB_MEANING_ALIASES[word] || []),
-          ])];
-          if (!meanings.length) continue;
-          const item = {
-            id: 'v:' + word,
-            type: 'vocab',
-            level,
-            glyph: word,
-            meanings,
-            acceptReadings: [...new Set([w.reading, ...(VOCAB_READING_ALIASES[word] || [])])],
-            primaryReadings: [w.reading],
-            readingsOn: [],
-            readingsKun: [],
-            kunForms: {},
-            componentKanji,
-            questions: ['meaning', 'reading'],
-          };
-          this.items.push(item);
-          this.byId[item.id] = item;
+          if ([...word].length < 2) continue;
+          if (!uses.has(word)) uses.set(word, VOCAB_MAIN_USE[word] ? [VOCAB_MAIN_USE[word]] : []);
+          uses.get(word).push(w);
         }
+      }
+      for (const [word, examples] of uses) {
+        const componentKanji = [...new Set([...word])]
+          .filter(ch => this.byId['k:' + ch]);
+        if (!componentKanji.length) continue;
+        const level = Math.max(...componentKanji.map(ch => this.byId['k:' + ch].level));
+        const meanings = uniqueMeanings([
+          ...examples.flatMap(w => splitGloss(w.gloss)),
+          ...(VOCAB_MEANING_ALIASES[word] || []),
+        ]);
+        if (!meanings.length) continue;
+        const item = {
+          id: 'v:' + word,
+          type: 'vocab',
+          level,
+          glyph: word,
+          meanings,
+          acceptReadings: [...new Set([...examples.map(w => w.reading), ...(VOCAB_READING_ALIASES[word] || [])])],
+          otherReadings: VOCAB_OTHER_READINGS[word] || [],
+          primaryReadings: [examples[0].reading],
+          readingsOn: [],
+          readingsKun: [],
+          kunForms: {},
+          componentKanji,
+          questions: ['meaning', 'reading'],
+        };
+        this.items.push(item);
+        this.byId[item.id] = item;
       }
     },
 

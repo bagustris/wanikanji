@@ -98,6 +98,75 @@ ok('note: negation is required', !okMeaning('always', '(not) always') && !okMean
 ok('note: negation in full', okMeaning('not always', '(not) always') && okMeaning('cannot possibly', '(cannot) possibly'));
 ok('note: nothing but a note', okMeaning('place name use', '(place name use)') && !okMeaning('x', '(place name use)'));
 
+ok('note: a comma inside brackets separates nothing', okMeaning('take off', 'take off (clothes, shoes)')
+  && okMeaning('take off (clothes, shoes)', 'take off (clothes, shoes)') && !okMeaning('shoes', 'take off (clothes, shoes)')
+  && !okMeaning('crab', 'shell (of a turtle/crab)'));
+
+// --- a leading "to", article or "one's (own)" is optional ---
+for (const [gloss, ...answers] of [
+  ['eat', 'to eat', 'eat', 'To Eat'],
+  ['to stand', 'stand', 'to stand'],
+  ['the West', 'west', 'the west'],
+  ["one's own grandfather", 'grandfather', 'ones own grandfather', 'one\u2019s own grandfather'],
+  ["one's home", 'home'],
+  ['a little', 'little'],
+  ['be cured', 'to be cured', 'cured'],
+  ['approve', 'to aprove'],
+]) for (const a of answers) ok(`"${a}" for "${gloss}"`, okMeaning(a, gloss));
+ok('leading words alone are no answer', !okMeaning('to', 'to stand') && !okMeaning('the', 'the West'));
+ok('"to" stays when nothing follows', okMeaning('to', 'to'));
+ok('a different word after "to" is wrong', !okMeaning('to drink', 'eat'));
+ok('curly quotes', okMeaning('cow\u2019s milk', "cow's milk"));
+
+// --- a typo is not another item's meaning ---
+const item = (glyph, ...meanings) => ({ glyph, meanings });
+const items = [
+  item('減', 'Decrease'), item('増', 'Increase'), item('木曜日', 'Thursday'), item('火曜日', 'Tuesday'),
+  item('口', 'Mouth'), item('月', 'Moon', 'Month'), item('木', 'Tree', 'Wood'), item('三', 'Three'),
+  item('川', 'River'), item('河川', 'rivers'), item('中年', 'middle age'), item('中世', 'the Middle Ages'),
+  item('切れる', 'be cut'), item('切る', 'cut'), item('祖父', "one's own grandfather"), item('祖母', 'grandmother'),
+];
+const known = G.indexMeanings(items);
+const accepts = (glyph, answer) => G.gradeMeaning(answer, items.find(i => i.glyph === glyph).meanings, known).correct;
+for (const [glyph, answer] of [['減', 'increase'], ['木曜日', 'tuesday'], ['口', 'month'], ['木', 'three'], ['三', 'tree'],
+  ['減', 'to increase'], ['中年', 'middle ages'], ['切れる', 'cut'], ['祖父', 'grandmother']]) {
+  ok(`${glyph} rejects "${answer}"`, !accepts(glyph, answer));
+}
+for (const [glyph, answer] of [['減', 'decreese'], ['木曜日', 'thursdy'], ['口', 'mouthe'], ['三', 'thre'], ['川', 'rivers'],
+  ['河川', 'river'], ['切れる', 'be cut'], ['祖父', 'grandfathr']]) {
+  ok(`${glyph} accepts "${answer}"`, accepts(glyph, answer));
+}
+// Another form of the same English word is no miss, whichever way round it is typed.
+const forms = [['健全', 'healthy', 'sound'], ['健康', 'health'], ['困難', 'difficulty'], ['難', 'difficult'], ['暴力', 'violence'], ['暴', 'violent'],
+  ['優', 'gentle'], ['柔', 'gently'], ['骨', 'bone'], ['骨っぽい', 'bony'], ['風習', 'custom'], ['関税', 'customs'], ['込める', 'put into'], ['入れる', 'put in'],
+  ['基本', 'basics'], ['基準', 'basis'], ['村', 'village'], ['村人', 'villager'], ['穴', 'hole'], ['聖', 'holy'], ['軍', 'army'], ['腕', 'arm'],
+  ['複数', 'multiple'], ['掛ける', 'multiply'], ['書く', 'write'], ['筆者', 'writer']].map(([g, ...m]) => item(g, ...m));
+const formsKnown = G.indexMeanings(forms);
+const inForms = (glyph, answer) => G.gradeMeaning(answer, forms.find(i => i.glyph === glyph).meanings, formsKnown).correct;
+for (const [glyph, answer] of [['健全', 'health'], ['健康', 'healthy'], ['困難', 'difficult'], ['難', 'difficulty'], ['暴力', 'violent'], ['優', 'gently'], ['柔', 'gentle'],
+  ['骨', 'bony'], ['風習', 'customs'], ['込める', 'put in'], ['基本', 'basis']]) {
+  ok(`${glyph} accepts "${answer}"`, inForms(glyph, answer));
+}
+for (const [glyph, answer] of [['村', 'villager'], ['村人', 'village'], ['穴', 'holy'], ['聖', 'hole'], ['軍', 'arm'], ['複数', 'multiply'], ['書く', 'writer']]) {
+  ok(`${glyph} rejects "${answer}"`, !inForms(glyph, answer));
+}
+ok('opposites are no typos', !okMeaning('impossible', 'possible') && !okMeaning('insufficient', 'sufficient')
+  && !okMeaning('necessary', 'unnecessary'));
+ok('another item is found by its meaning', known.get(G.meaningKey('The Month')).map(i => i.glyph).join() === '月');
+ok('an unknown word names nothing', !known.has(G.meaningKey('mnth')));
+
+// --- "onna" typed live arrives as おんあ ---
+const meant = (typed, ...readings) => G.meantReading(typed, readings);
+ok('おんあ means おんな', meant('おんあ', 'おんな') === 'おんな');
+ok('every n-row kana', meant('てんおう', 'てんのう') === 'てんのう' && meant('さんいん', 'さんにん') === 'さんにん'
+  && meant('はんゆう', 'はんにゅう') === 'はんにゅう' && meant('ざんえん', 'ざんねん') === 'ざんねん');
+ok('two in one word', meant('あんあんい', 'あんなんに') === 'あんなんに');
+ok('IME style in the same word', meant('こんなんあ', 'こんなんな') === 'こんなんな');
+ok('a katakana reading', meant('わんあー', 'ワンナー') === 'ワンナー');
+ok('a real reading stays as typed', meant('ぜんいん', 'ぜんいん', 'ぜんにん') === 'ぜんいん');
+ok('one way only', meant('ぜんにん', 'ぜんいん') === 'ぜんにん');
+ok('any other answer stays as typed', meant('おんあ', 'じょ') === 'おんあ' && meant('おな', 'おんな') === 'おな');
+
 // --- levenshtein sanity ---
 ok('lev equal', G.levenshtein('abc', 'abc') === 0);
 ok('lev one sub', G.levenshtein('abc', 'abd') === 1);

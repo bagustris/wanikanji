@@ -1,6 +1,6 @@
 // Node-builtin test runner for kana.js
 const assert = require('assert');
-const { toHiragana } = require('../../kana.js');
+const { toHiragana, convertTyped } = require('../../kana.js');
 
 let pass = 0, fail = 0;
 function eq(input, expected) {
@@ -30,6 +30,37 @@ eq('ひと', 'ひと'); eq('あka', 'あか');
 // full word examples from data
 eq('ichi', 'いち'); eq('hitotsu', 'ひとつ'); eq('yon', 'よん'); eq('mizu', 'みず');
 eq('matcha', 'まっちゃ'); eq('kitchin', 'きっちん');
+// traditional Hepburn: m before b/p/m
+eq('shimbun', 'しんぶん'); eq('kampai', 'かんぱい'); eq('sammyaku', 'さんみゃく'); eq('amma', 'あんま');
+eq('mama', 'まま'); eq('m', 'm');
+// small kana on their own
+eq('xtsu', 'っ'); eq('xtu', 'っ'); eq('ltsu', 'っ'); eq('ltu', 'っ'); eq('texxtsu', 'てっっ');
+eq('kixyo', 'きょ'); eq('kilyu', 'きゅ');
+
+// --- live typing, one key at a time; "<" moves the cursor back one character ---
+function live(keys, expected, start = '') {
+  let value = start, caret = start.length;
+  for (const key of keys) {
+    if (key === '<') { caret--; continue; }
+    ({ value, caret } = convertTyped(value.slice(0, caret) + key + value.slice(caret), caret + 1));
+  }
+  const got = `${value.slice(0, caret)}|${value.slice(caret)}`;
+  if (got === expected) pass++;
+  else { fail++; console.error(`FAIL: typing ${keys} => ${got}, expected ${expected}`); }
+}
+live('hitotsu', 'ひとつ|');
+live('kinnenn', 'きんえん|');   // IME style: nn is ん
+live('onna', 'おんあ|');        // see Grading.meantReading
+live('onnna', 'おんな|');
+live('kan', 'かn|');            // a single n waits for the next key
+live('kani', 'かに|');
+live('kanji', 'かんじ|');
+live('shimbun', 'しんぶn|');
+live('<ni', 'かに|い', 'かい');  // n waits before the cursor too, not only at the end
+live('<ta', 'かた|い', 'かい');
+live('<<n', 'n|かい', 'かい');
+live('<nn', 'かん|い', 'かい');
+live('<<ka', 'か|んい', 'んい');
 
 console.log(`kana: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

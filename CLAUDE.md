@@ -25,12 +25,12 @@ python3 -m http.server 8000   # then open http://localhost:8000
 Run tests (Node built-ins only, no test framework/runner installed):
 
 ```bash
-node js/kana/__tests__/run-tests.js       # romaji -> hiragana
+node js/kana/__tests__/run-tests.js       # romaji -> hiragana, live typing
 node js/grading/__tests__/run-tests.js    # reading + meaning matching
-node js/data/__tests__/run-tests.js       # vocab items + meaning aliases
-node js/srs/__tests__/run-tests.js        # SRS stages / intervals / penalty
+node js/data/__tests__/run-tests.js       # vocab items, readings, grading of all real items
+node js/srs/__tests__/run-tests.js        # SRS stages / intervals / penalty, session planning
 node js/speech/__tests__/run-tests.js     # ASR transcript normalization
-node js/progress/__tests__/run-tests.js   # localStorage save/reload, memory aids
+node js/progress/__tests__/run-tests.js   # localStorage save/reload, memory aids, backup
 node js/notes/__tests__/run-tests.js      # memory aids: text rules, when they may show
 node js/sentence-practice/__tests__/run-tests.js  # which sentences are asked, feedback
 node tools/__tests__/furigana-tests.js    # build-time context/furigana derivation
@@ -79,19 +79,22 @@ engines be unit-tested with plain `node file.js` and no bundler:
 js/
   kana.js       toHiragana()          — romaji -> hiragana (IME-style: sokuon,
                                          youon, ん-handling)  [pure, tested]
+                convertTyped()        — one keystroke in the answer field
   grading.js    gradeMeaning/Reading  — meaning: normalize + Levenshtein
                                          fuzz + number-word/digit equivalence;
                                          reading: exact kana match
                                          [pure, tested]
   srs.js        applyReview/newItem   — WaniKani's 9-stage engine (stage,
-                                         interval, incorrect-penalty)
+                                         interval, incorrect-penalty) + which
+                                         items a session asks, in which order
                                          [pure, tested]
   speech.js     createRecognizer      — optional Web Speech API mic input;
                                          only katakana->hiragana normalization
                                          is pure/tested, the recognizer itself
                                          is browser-only + feature-detected
   progress.js   window.Progress       — localStorage load/save: per-item SRS
-                                         state, settings, lifetime stats
+                                         state, settings, lifetime stats,
+                                         backup file
   data.js       window.Data           — fetches data/*.json, builds the
                                          unified `items` list (kanji only —
                                          see below) and id -> item index
@@ -132,7 +135,7 @@ inference > curated Kangxi fallback flagged `uncertain: true`); glyphs that
 can't be resolved cleanly are omitted rather than faked, and the affected
 radical chip simply doesn't render — this never blocks lessons/reviews since
 radicals don't gate anything themselves (kanji unlocking is level-gated, see
-below). Reading derivation (kun okurigana, accepted + primary readings) is
+below). `GLOSS_OVERRIDE` in `build-data.js` replaces a source gloss. Reading derivation (kun okurigana, accepted + primary readings) is
 split out into `tools/kun-readings.js` — see **Grading** below.
 
 **Non-standalone kanji** (bound morphemes with no independent reading, e.g.
@@ -142,6 +145,21 @@ furigana on the rest, derived at build time by `tools/furigana.js`. The
 context is **graded, not just displayed**: `context.targetReading` is the
 reading the target kanji has in that specific word (surface form, rendaku
 included) and is the only accepted answer for that prompt — see **Grading**.
+
+**Vocab items** are built at load time by `_buildVocabItems()` in `data.js` from
+the kanji's example words: one item per spelling, accepting the readings and
+glosses of all its examples. Three small tables there correct or extend them:
+`VOCAB_MAIN_USE` (the reading and meaning on the card), `VOCAB_READING_ALIASES`
+(also accepted) and `VOCAB_OTHER_READINGS` (the same spelling as another word:
+off-prompt, see **Grading**). Only add readings found in a dictionary.
+
+### Backup file
+
+Settings saves `{app, format, savedAt, data}` with one entry in `data` per
+localStorage key. `progress.js` owns the keys and does all of it. `RECORDS` there
+lists every key with a check of its shape. Add a new key to it (files without that
+key must stay valid), and widen the check when a saved field changes, or people's
+own backups are refused. A restore is all or nothing.
 
 ### Extras that never touch the SRS
 
@@ -181,7 +199,12 @@ the `fast` argument of `newItem`/`applyReview`/`canCredit`, from
 answer counts as a review when `SRS.canCredit` says at least half of the item's
 wait is over (and since any practice miss, stored as `missedAt`) and it gains a
 stage (`SRS.creditPractice`). Misses there never change stage or due date, and a
-redrill (mode `'redrill'`) never earns credit.
+redrill (mode `'redrill'`) never earns credit. `SRS.pickPractice` picks the ten
+items of a set.
+
+**Question order:** `SRS.quizQueue` asks vocab readings, vocab meanings, kanji
+meanings, kanji readings, in blocks of ten items. An item is saved only when all
+its questions are answered, so the blocks limit what quitting loses.
 
 **Adaptive pacing** (deviates from stock WaniKani): each item tracks a
 `streak` of consecutive fully-correct reviews. `SRS.streakMultiplier(streak)`
@@ -202,7 +225,15 @@ not "100" and "000 yen"). Spelled-out numbers and digits are interchangeable
 glosses use both forms inconsistently; typo tolerance deliberately stops at
 the numbers themselves, so "9 hours" is not accepted for "8 hours". Bracketed
 notes are optional ("Nakagawa (surname)" accepts "nakagawa"), except negations
-("(not) always").
+("(not) always"). A leading "to", article or "one's (own)" is optional on both
+sides (`meaningKey()`), and so is "be", unless that gives another word's meaning.
+
+An answer that is exactly another item's meaning is that word, not a typo:
+`gradeMeaning` needs `Grading.indexMeanings(Data.items)` as its third argument for
+this. Forms of the same English word still pass (`sameWord()`): endings ("rivers"
+for "river") and the pairs in `BASE_WORD` ("health" for "healthy"), but not a form
+that names something else ("villager" for "village"). After changing anything here,
+check all items, not only the case at hand.
 
 Readings: exact hiragana match (romaji is converted via `kana.js` first)
 against a list **the prompt decides** — see `readingPrompt()` in `app.js`:
@@ -210,8 +241,12 @@ against a list **the prompt decides** — see `readingPrompt()` in `app.js`:
 | prompt | accepts |
 | --- | --- |
 | bare glyph (正) | `acceptReadings` minus the bound kun stems, or `primaryReadings` under **Strict readings** |
-| context word (可能性 with 性 highlighted) | only `context.targetReading` — the reading the target has *in that word* |
-| vocab | the word's own reading(s) |
+| context word (可能性 with 性 highlighted) | only `context.targetReading` — the reading the target has *in that word* (for 徹底 てっ also the full てつ) |
+| vocab | the word's own reading(s), or the one on the card under **Strict readings** |
+
+"nn" has to become ん while typing ("kinnenn" is きんえん), so "onna" arrives as
+おんあ. `Grading.meantReading()` turns that into おんな when it fits an accepted
+reading. Text that isn't all kana is a slip, not a miss: the quiz asks again.
 
 `Grading.classifyReading()` returns three verdicts, not two:
 `correct` / `off-prompt` / `wrong`. **off-prompt** is a reading that really is

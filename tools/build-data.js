@@ -72,6 +72,9 @@ const CURATED = {
 // ("!" handling for readings lives in tools/kun-readings.js.)
 function stripMark(r) { return r.replace(/^[!^]/, ''); }
 
+// Example glosses that replace the source's, which also lists an obscene sense.
+const GLOSS_OVERRIDE = { 尺八: 'bamboo flute' };
+
 // --- Build example WORDS and SENTENCES indexes keyed by kanji char ---
 function buildKanjiDrillIndex() {
   const words = {};   // char -> [{word, reading, gloss}]
@@ -80,7 +83,9 @@ function buildKanjiDrillIndex() {
     const gf = path.join(KD_KANJI, `kyoiku-grade${g}.json`);
     if (fs.existsSync(gf)) {
       for (const e of readJSON(gf)) {
-        if (e.kanji && Array.isArray(e.examples)) words[e.kanji] = e.examples;
+        if (e.kanji && Array.isArray(e.examples)) {
+          words[e.kanji] = e.examples.map(w => (GLOSS_OVERRIDE[w.word] ? { ...w, gloss: GLOSS_OVERRIDE[w.word] } : w));
+        }
       }
     }
     const sf = path.join(KD_SENTENCES, `kyoiku-sentences${g}.json`);

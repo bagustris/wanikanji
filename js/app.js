@@ -6,8 +6,8 @@
   const $ = (id) => document.getElementById(id);
   const now = () => Date.now();
 
-  // Explicit sentence playback is an on-demand aid, independent of voice
-  // input and of the automatic-advance preference.
+  // Explicit playback is an on-demand aid, independent of voice input and of
+  // the automatic-advance preference.
   function canSpeakJapanese() {
     return typeof window !== 'undefined' && !!window.speechSynthesis;
   }
@@ -18,11 +18,24 @@
     utterance.lang = 'ja-JP';
     window.speechSynthesis.speak(utterance);
   }
+  // Japanese text that is read aloud when pressed; plain text where the browser
+  // can't speak. Words use their kana reading, so 怒る isn't misread.
+  function playHTML(text, className, title) {
+    return canSpeakJapanese()
+      ? `<button type="button" class="play ${className}" title="${title}">${text}</button>`
+      : `<span class="${className}">${text}</span>`;
+  }
+  function playFirst(boxId) {
+    const play = $(boxId).querySelector('.play');
+    if (play) play.click();
+  }
 
   // ---- unlock / progress helpers ----
   const stateOf = (id) => Progress.getItem(id);
   const isLearned = (id) => Progress.hasItem(id);
   const allKanji = () => Data.items.filter(i => i.type === 'kanji');
+  let meaningIndex = null; // see Grading.indexMeanings; built at the first meaning answer
+  const knownMeanings = () => (meaningIndex = meaningIndex || Grading.indexMeanings(Data.items));
 
   // A kanji counts from the first time it reaches Guru (see SRS.hasPassed), so
   // a passed level stays passed.
@@ -50,9 +63,12 @@
     const open = Data.levels().filter(l => levelUnlocked(l) && !levelPassed(l));
     const current = open.find(l => l >= Progress.settings().unlockedLevel) || open[0];
     const rank = i => (i.type === 'kanji' && i.level === current ? 0 : i.level);
-    return Data.items
-      .filter(i => !isLearned(i.id) && prereqMet(i) && (focus == null || i.level === focus))
+    const lessons = Data.items
+      .filter(i => !isLearned(i.id) && prereqMet(i))
       .sort((a, b) => rank(a) - rank(b));
+    // A focused level with nothing left to learn must not hide the others.
+    const focused = lessons.filter(i => i.level === focus);
+    return focused.length ? focused : lessons;
   }
   function dueReviews(t) {
     // Bypass mode: every learned, non-burned item counts as due (ignores SRS
@@ -66,18 +82,39 @@
 
   // ---- screen switching ----
   const SCREENS = ['dashboard', 'lesson', 'quiz', 'summary'];
+  const isShown = (name) => !$('screen-' + name).classList.contains('hidden');
   function show(name) {
     stopMic(); // every screen change interrupts any active question
     Notes.close(); // keeps a memory aid still being typed
+    if (document.activeElement) document.activeElement.blur(); // the button that led here must not get the next Enter
     SCREENS.forEach(s => $('screen-' + s).classList.toggle('hidden', s !== name));
   }
 
+  function goHome() {
+    quiz = null;
+    show('dashboard');
+    renderDashboard();
+  }
+
   // ============================ DASHBOARD ============================
+  // An open dashboard keeps up with the clock: it is drawn again when the next
+  // review falls due and when the page comes back into view.
+  const MAX_REFRESH_WAIT = 3600000;
+  let refreshTimer = 0;
+  function refreshDashboard() { if (Data.items.length && isShown('dashboard')) renderDashboard(); }
+  function initDashboardRefresh() {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDashboard(); });
+    window.addEventListener('pageshow', refreshDashboard);
+  }
+
   function renderDashboard() {
     const t = now();
     const lessons = availableLessons();
+    const focus = Progress.settings().lessonLevel;
+    if (focus != null && lessons.length && lessons[0].level !== focus) Progress.setSetting('lessonLevel', null); // used up
     const reviews = dueReviews(t);
     const active = learnedActive();
+    $('unsaved-warning').classList.toggle('hidden', !Progress.isUnsaved());
 
     $('num-lessons').textContent = lessons.length;
     $('num-reviews').textContent = reviews.length;
@@ -135,10 +172,12 @@
     $('level-jump-input').max = maxLvl;
 
     // Next review hint
+    const upcoming = Data.items.map(i => stateOf(i.id)).filter(s => s && s.dueAt && s.dueAt > t);
+    const next = Math.min(...upcoming.map(s => s.dueAt));
+    clearTimeout(refreshTimer);
+    if (upcoming.length) refreshTimer = setTimeout(refreshDashboard, Math.min(next - t, MAX_REFRESH_WAIT));
     if (reviews.length === 0) {
-      const upcoming = Data.items.map(i => stateOf(i.id)).filter(s => s && s.dueAt && s.dueAt > t);
       if (upcoming.length) {
-        const next = Math.min(...upcoming.map(s => s.dueAt));
         $('next-review-hint').textContent = `Next review ${relTime(next - t)}. Extra Study counts from halfway through an item's wait.`;
       } else if (active.length === 0) {
         $('next-review-hint').textContent = 'Start with Lessons to learn your first kanji.';
@@ -233,7 +272,7 @@
       return `<span class="type-badge badge-vocab">Vocab 単語</span>
         <div class="glyph badge-vocab-glyph">${item.glyph}</div>
         <div class="primary-meaning">${item.meanings[0]}</div>
-        <div class="readings">reading: <b>${item.primaryReadings.join('、')}</b></div>`;
+        <div class="readings">reading: <b>${item.primaryReadings.map(r => playHTML(r, 'rd', '聞く Listen')).join('、')}</b></div>`;
     }
     const on = item.readingsOn.join('、') || '—';
     const kun = kunReadingList(item).join('、') || '—';
@@ -267,25 +306,6 @@
   // mode: 'lesson' | 'review' | 'extra' | 'redrill' | 'sentence'
   let quiz = null;
 
-  function shuffle(arr) {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }
-
-  // Blocked, not interleaved, by priority tier — reading before meaning for
-  // the same type (a fresh reading shouldn't be spoiled by having just
-  // typed the meaning), and vocab before kanji within each (reading real
-  // words transfers to actual text more directly than isolated-glyph
-  // drilling, so it's reinforced first): vocab reading, vocab meaning,
-  // kanji meaning, kanji reading. Each tier is shuffled internally.
-  function priorityTier(item, qtype) {
-    if (item.type === 'vocab') return qtype === 'reading' ? 0 : 1;
-    return qtype === 'meaning' ? 2 : 3;
-  }
-
   // Restrict every quiz (lessons, reviews, extra study, redrill) to one
   // question type, e.g. reading-only for learners who don't read English.
   // An item's SRS state advances once all the questions *asked* are cleared,
@@ -308,14 +328,10 @@
     const { items, filtered } = applyQuestionFilter(allItems);
     if (!items.length) return;
     const perItem = {};
-    const tiers = [[], [], [], []];
     for (const it of items) {
       perItem[it.id] = { item: it, incorrect: 0, remaining: new Set(it.questions), erred: false, erredTypes: new Set() };
-      for (const q of it.questions) {
-        tiers[priorityTier(it, q)].push({ id: it.id, qtype: q });
-      }
     }
-    const queue = tiers.flatMap(shuffle);
+    const queue = SRS.quizQueue(items);
     quiz = { queue, perItem, mode, filtered, total: queue.length, done: 0, finished: [], answeredCorrect: 0, answeredWrong: 0, credited: 0, qToken: 0 };
     show('quiz');
     nextQuestion();
@@ -324,10 +340,21 @@
   // Practice sessions don't touch the lifetime answer stats.
   function isPractice() { return ['extra', 'redrill', 'sentence'].includes(quiz.mode); }
 
+  // Extra Study runs in short sets. `practiced` holds the ids of this run, so
+  // "10 more" goes on with other items; null outside Extra Study.
+  let practiced = null;
+  const leftToPractice = () => learnedActive().filter(i => !practiced.has(i.id));
+  function startExtra(more) {
+    if (!more) practiced = new Set();
+    const set = SRS.pickPractice(leftToPractice().map(item => ({ item, state: stateOf(item.id), fast: SRS.isFastLevel(item.level) })), now());
+    set.forEach(e => practiced.add(e.item.id));
+    startQuiz(set.map(e => e.item), 'extra');
+  }
+
   function sentenceItems() { return SentencePractice.itemsFor(allKanji(), isLearned); }
 
   function startSentences() {
-    const items = shuffle(sentenceItems()).slice(0, SentencePractice.SESSION_SIZE);
+    const items = SRS.shuffle(sentenceItems()).slice(0, SentencePractice.SESSION_SIZE);
     if (items.length) startQuiz(items, 'sentence');
   }
 
@@ -345,12 +372,13 @@
 
   function currentItem() { return quiz.perItem[quiz.queue[0].id].item; }
 
-  // The answer input and mic button always enable/disable together (no mic
-  // input once an answer is locked in) — one place to pair them so a future
-  // terminal state can't forget one half.
+  // The answer input, mic and "Show answer" button always enable/disable
+  // together (nothing to answer once an answer is locked in) — one place to
+  // pair them so a future terminal state can't forget one.
   function setAnswerInputEnabled(enabled) {
     $('quiz-input').disabled = !enabled;
     $('quiz-mic').disabled = !enabled;
+    $('quiz-reveal').classList.toggle('hidden', !enabled);
   }
 
   function nextQuestion() {
@@ -416,6 +444,7 @@
     $('item-note').classList.add('hidden');
     $('item-note').replaceChildren();
     quiz.awaitingContinue = false;
+    quiz.rejected = null; // the last wrong answer to this question
     input.focus();
   }
 
@@ -424,6 +453,8 @@
   //   context prompt (可能性 with 性 highlighted) — the question has exactly
   //     one answer, the reading the target has in THAT word. Accepting 性's
   //     other on'yomi here taught nothing: the word on screen decides.
+  //     A sound change that swallows the end (徹底 てっ) also takes the full
+  //     reading (てつ): that is what is being learned.
   //   bare glyph (正) — "how is this kanji read on its own", so a bound kun
   //     stem is not an answer to it: ただ only exists as 正しい / 正す. The
   //     keys of `kunForms` ARE the bound stems, and each form's okurigana
@@ -439,16 +470,19 @@
       // Vocab: every listed reading, or just the primary one under Strict.
       let accept = Progress.settings().strictReadings ? (item.primaryReadings || []) : all;
       if (!accept.length) accept = all;
+      const others = item.otherReadings || [];
       return {
         accept,
-        others: all.filter(r => !accept.includes(r)),
-        note: (r) => `${r} is an accepted reading of ${item.glyph}, but this card is looking for ${accept.slice(0, 3).join('、')}.`,
+        others: [...all.filter(r => !accept.includes(r)), ...others],
+        note: (r) => others.includes(r)
+          ? `${item.glyph} read ${r} has another meaning. Try its other reading. (No penalty.)`
+          : `${r} is an accepted reading of ${item.glyph}, but this card is looking for ${accept.slice(0, 3).join('、')}.`,
       };
     }
     const ctx = item.context;
     if (ctx && ctx.targetReading) {
       return {
-        accept: [ctx.targetReading],
+        accept: [ctx.targetReading, ...all.filter(r => /[つくちき]$/.test(r) && r.slice(0, -1) + 'っ' === ctx.targetReading)],
         others: all,
         note: (r) => `${r} is a reading of ${item.char}, but in ${ctx.word} it's ${ctx.targetReading}.`,
       };
@@ -494,19 +528,27 @@
     input.select();
   }
 
+  // Learned items that mean exactly what was typed: "month = 月", so a mix-up
+  // teaches something. Never one whose meaning is still to be asked.
+  function namedInstead(typed) {
+    const isOpen = (id) => { const rec = quiz.perItem[id]; return !!rec && rec.remaining.has('meaning'); };
+    const items = (knownMeanings().get(Grading.meaningKey(typed)) || []).filter(i => isLearned(i.id) && !isOpen(i.id));
+    return items.length ? ` · ${typed} = ${items.slice(0, 2).map(i => i.glyph).join('、')}` : '';
+  }
+
   function submitAnswer() {
     if (quiz.awaitingContinue) return advance();
     const q = quiz.queue[0];
     const rec = quiz.perItem[q.id];
     const item = rec.item;
     const input = $('quiz-input');
-    let val = input.value.trim();
-    if (!val) return;
-    const raw = val;
+    const raw = input.value.normalize('NFKC').trim(); // full-width letters count as plain ones
+    if (!raw) return;
+    let val = raw;
     let result;
     if (q.qtype === 'reading') {
-      val = Kana.toHiragana(val);
       const prompt = readingPrompt(item);
+      val = Grading.meantReading(Kana.toHiragana(raw), [...prompt.accept, ...prompt.others]);
       const verdict = Grading.classifyReading(val, prompt.accept, prompt.others);
       // A real reading of the character, just not the one this prompt asks
       // for: say which and let them answer again. No SRS effect, no stat —
@@ -519,9 +561,14 @@
         showNudge(raw, 'mode-reading', 'This is a Reading question — answer in hiragana. (No penalty.)');
         return;
       }
+      // Kanji or letters left over: a slip of the keyboard, not a reading.
+      if (verdict === 'wrong' && /[^ぁ-ゖァ-ヺー]/.test(val)) {
+        showNudge(val, 'mode-reading', 'Type the reading in kana. (No penalty.)');
+        return;
+      }
       result = { correct: verdict === 'correct', exact: true };
     } else {
-      result = Grading.gradeMeaning(val, acceptedFor(item, 'meaning'));
+      result = Grading.gradeMeaning(val, acceptedFor(item, 'meaning'), knownMeanings());
       if (!result.correct) {
         if (Grading.isWrongType('meaning', raw, raw, item.meanings)) {
           showNudge(raw, 'mode-meaning', 'This is a Meaning question — answer in English. (No penalty.)');
@@ -548,7 +595,7 @@
       const noteShown = maybeShowNote(rec, itemResolved);
       $('quiz-continue').classList.remove('hidden');
       quiz.awaitingContinue = true;
-      // Guarded by qToken (not just awaitingContinue): a fast run of correct
+      // Guarded by quiz + qToken (not just awaitingContinue): a fast run of correct
       // answers with Auto-advance on could otherwise let this timer fire
       // after the learner has already moved on to a *later* question, and
       // cut that question's own feedback display short.
@@ -556,24 +603,26 @@
         // Longer hold when item info actually rendered something to read —
         // not just because the setting is on (a placeholder needs no hold).
         const delay = infoShown || noteShown ? 5000 : 700;
-        const token = quiz.qToken;
+        const mine = quiz, token = quiz.qToken;
         setTimeout(() => {
           // Opening the memory aid's editor cancels the advance for good.
-          if (quiz && quiz.awaitingContinue && quiz.qToken === token && quiz.noteEdited !== token) advance();
+          if (quiz === mine && quiz.awaitingContinue && quiz.qToken === token && quiz.noteEdited !== token) advance();
         }, delay);
       }
     } else {
       stopMic(); // don't let a stale in-flight result overwrite the retry
       input.className = 'quiz-input incorrect shake';
-      $('quiz-feedback').textContent = 'ちがう… try again (or press Esc to reveal)';
+      setTimeout(() => input.classList.remove('shake'), 300);
+      input.select();
+      $('quiz-feedback').textContent = `ちがう… try again${q.qtype === 'meaning' ? namedInstead(raw) : ''}`;
       $('quiz-feedback').className = 'quiz-feedback incorrect';
+      if (val === quiz.rejected) return; // the same answer again is not another miss
+      quiz.rejected = val;
       rec.incorrect++;
       rec.erred = true;
       rec.erredTypes.add(q.qtype);
       quiz.answeredWrong++;
       recordMiss(rec.item.id);
-      setTimeout(() => input.classList.remove('shake'), 300);
-      input.select();
     }
   }
 
@@ -679,6 +728,10 @@
     // vice versa), since that's a needless double drill of an already-known side.
     lastMissedItems = missed.map(r => ({ ...r.item, questions: [...r.erredTypes] }));
     updateRedrillButton();
+    if (quiz.mode !== 'extra' && quiz.mode !== 'redrill') practiced = null;
+    const left = practiced ? Math.min(leftToPractice().length, SRS.SET_SIZE) : 0;
+    $('btn-summary-more').classList.toggle('hidden', !left);
+    $('btn-summary-more').querySelector('span').textContent = `${left} more · E`;
     quiz = null;
   }
 
@@ -687,7 +740,7 @@
   // item's reading and meaning questions are now answered this session.
   // Meanings/readings are shown only for the side just tested (plus the
   // other side once resolved) — reading and meaning questions for the
-  // same item land in different queue blocks (see startQuiz), so showing
+  // same item land in different queue tiers (see SRS.quizQueue), so showing
   // the meaning right after a correct *reading* answer would hand the
   // learner that item's still-pending meaning question, and vice versa.
   // In a filtered session the other side is never asked, so it stays hidden
@@ -700,7 +753,6 @@
     if (item.type === 'sentence') {
       $('item-info').innerHTML = sentenceInfoHTML(item);
       $('item-info').classList.remove('hidden');
-      enableSentencePlayback(item);
       return true;
     }
     if (!Progress.settings().showItemInfo) return false;
@@ -708,18 +760,11 @@
     const { html, hasContent } = itemInfoHTML(item, {
       showMeanings: qtype === 'meaning' || showBoth,
       showReadings: qtype === 'reading' || showBoth,
+      readingPending: qtype === 'meaning' && !resolved,
     });
     $('item-info').innerHTML = html;
     $('item-info').classList.remove('hidden');
-    enableSentencePlayback(item);
     return hasContent;
-  }
-
-  function enableSentencePlayback(item) {
-    const sentence = $('item-info').querySelector('.sentence-play');
-    if (!sentence || !item.sentence || !canSpeakJapanese()) return;
-    sentence.classList.add('is-playable');
-    sentence.addEventListener('click', () => speakJapanese(item.sentence.sentence));
   }
 
   // The kanji's memory aid, only once none of its questions are pending: a note
@@ -738,12 +783,14 @@
       <div class="info-section info-reading"><h4>読み · Reading here</h4><p class="meta-line">${s.target}（${s.reading}）</p></div>
       ${s.gloss ? `<div class="info-section info-meaning"><h4>意味 · Meaning</h4><p class="meta-line">${s.gloss}</p></div>` : ''}
       <div class="info-section info-sentence"><h4>例文 · Sentence</h4>
-        <button type="button" class="sentence sentence-play" aria-label="例文を読み上げる Play the sentence">${s.sentence}</button>
+        ${playHTML(s.sentence, 'sentence', '例文を聞く Play the sentence')}
         ${s.translation ? `<p class="sentence-tr">${s.translation}</p>` : ''}
       </div></div>`;
   }
 
-  function itemInfoHTML(item, { showMeanings = false, showReadings = false } = {}) {
+  // `readingPending`: the reading is asked later in this session, so the
+  // example words come without theirs, and nothing can be played.
+  function itemInfoHTML(item, { showMeanings = false, showReadings = false, readingPending = false } = {}) {
     let meaning = '';
     if (showMeanings && item.meanings && item.meanings.length) {
       meaning = `<div class="info-section info-meaning"><h4>意味 · Meanings</h4><p class="meta-line">${item.meanings.join(', ')}</p></div>`;
@@ -751,7 +798,7 @@
     // Vocab puts the reading first, with the meaning below it.
     let meta = item.type === 'vocab' ? '' : meaning;
     if (showReadings && item.type === 'vocab' && item.primaryReadings && item.primaryReadings.length) {
-      meta += `<div class="info-section info-reading"><h4>読み · Reading</h4><p class="meta-line">${item.primaryReadings.join('、')}</p></div>`;
+      meta += `<div class="info-section info-reading"><h4>読み · Reading</h4><p class="meta-line">${item.primaryReadings.map(r => playHTML(r, 'rd', '聞く Listen')).join('、')}</p></div>`;
     } else if (showReadings && ((item.readingsOn && item.readingsOn.length) || (item.readingsKun && item.readingsKun.length))) {
       meta += '<div class="info-section info-reading"><h4>読み · Readings</h4><p class="meta-line">';
       if (item.readingsOn && item.readingsOn.length) meta += `<span class="reading-group">音 On: ${item.readingsOn.join('、')}</span>`;
@@ -763,13 +810,13 @@
     if (item.examples && item.examples.length) {
       examples += '<div class="info-section info-words"><h4>例の言葉 · Example words</h4><div class="word-list">';
       examples += item.examples.map(w =>
-        `<div class="word"><span class="jp">${w.word}</span><span class="rd">${w.reading}</span><span class="gl">${w.gloss}</span></div>`
+        `<div class="word"><span class="jp">${w.word}</span>${readingPending ? '<span></span>' : playHTML(w.reading, 'rd', '聞く Listen')}<span class="gl">${w.gloss}</span></div>`
       ).join('');
       examples += '</div></div>';
     }
     if (item.sentence) {
       examples += '<div class="info-section info-sentence"><h4>例文 · Example sentence</h4>';
-      examples += `<button type="button" class="sentence sentence-play" aria-label="例文を読み上げる Play example sentence">${item.sentence.sentence}</button>`;
+      examples += readingPending ? `<span class="sentence">${item.sentence.sentence}</span>` : playHTML(item.sentence.sentence, 'sentence', '例文を聞く Play the sentence');
       if (item.sentence.translation) examples += `<p class="sentence-tr">${item.sentence.translation}</p>`;
       examples += '</div>';
     }
@@ -787,6 +834,7 @@
   // from under the learner.
   function openSettings() {
     stopMic();
+    $('btn-settings').blur(); // so that Enter goes on with the session after closing
     $('settings-overlay').classList.remove('hidden');
   }
 
@@ -817,7 +865,7 @@
     // showing the old choice.
     Progress.onExternalChange(() => {
       syncSettings();
-      if (!$('screen-dashboard').classList.contains('hidden')) renderDashboard();
+      refreshDashboard();
     });
     const batchBtns = [...document.querySelectorAll('#setting-batch .segmented-btn')];
     function selectBatch(btn) {
@@ -872,6 +920,44 @@
     });
   }
 
+  function initBackup() {
+    const picker = $('backup-file'), hint = $('backup-hint');
+    const say = (text) => { hint.textContent = text; hint.classList.toggle('hidden', !text); };
+    $('btn-backup-save').addEventListener('click', () => {
+      say('');
+      const d = new Date();
+      const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(Progress.makeBackup(d))], { type: 'application/json' }));
+      link.download = `wanikanji-backup-${day}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    });
+    $('btn-backup-restore').addEventListener('click', () => { say(''); picker.click(); });
+    picker.addEventListener('change', async () => {
+      const chosen = picker.files[0];
+      if (!chosen) return;
+      try {
+        const file = Progress.readBackup(await chosen.text());
+        Notes.close(); // a memory aid still being typed belongs to the replaced record
+        const inFile = Progress.counts(file), here = Progress.counts();
+        const some = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+        const list = (n) => `${some(n.items, 'learned item')} and ${some(n.notes, 'memory aid')}`;
+        const day = new Date(file.savedAt).toLocaleDateString();
+        if (!confirm(`このバックアップ（${day}）は学習した項目${inFile.items}、覚え方${inFile.notes}です。いまの項目${here.items}、覚え方${here.notes}と設定を置きかえますか？\n`
+          + `This backup (${day}) holds ${list(inFile)}. Replace ${list(here)}, and the settings, on this device?`)) return;
+        if (!Progress.restoreBackup(file)) throw new Error('空き容量が足りません。記録は元のままです — Not enough storage. Nothing was changed');
+        syncSettings();
+        goHome();
+        say('読み込みました — Restored');
+      } catch (err) {
+        say(err.message);
+      } finally {
+        picker.value = ''; // the same file can be chosen again
+      }
+    });
+  }
+
   // ============================ INPUT / KEYBOARD ============================
   function initInput() {
     const input = $('quiz-input');
@@ -880,25 +966,18 @@
       if (!quiz || quiz.awaitingContinue) return;
       const q = quiz.queue[0];
       if (!q || q.qtype !== 'reading' || !Progress.settings().romajiInput) return;
-      const v = input.value;
-      const caret = input.selectionStart;
-      let conv;
-      if (/n$/i.test(v) && !/nn$/i.test(v)) conv = Kana.toHiragana(v.slice(0, -1)) + v.slice(-1);
-      else conv = Kana.toHiragana(v);
-      if (conv !== v) {
-        input.value = conv;
-        // Reassigning .value always moves the caret to the end — restore it
-        // (shifted by however much the conversion changed the length before
-        // it) so fixing a typo mid-string doesn't bounce the cursor away.
-        if (caret !== null) {
-          const newCaret = Math.max(0, Math.min(conv.length, caret + (conv.length - v.length)));
-          input.setSelectionRange(newCaret, newCaret);
-        }
+      const typed = Kana.convertTyped(input.value, input.selectionStart);
+      if (typed.value !== input.value) {
+        input.value = typed.value;
+        // Reassigning .value always moves the caret to the end — put it back
+        // so fixing a typo mid-string doesn't bounce the cursor away.
+        input.setSelectionRange(typed.caret, typed.caret);
       }
     });
     $('quiz-form').addEventListener('submit', e => { e.preventDefault(); submitAnswer(); });
 
     document.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return; // the key belongs to the IME
       const settingsOpen = !$('settings-overlay').classList.contains('hidden');
       if (settingsOpen) {
         if (e.key === 'Escape') $('settings-overlay').classList.add('hidden');
@@ -917,8 +996,13 @@
       // the Enter that confirms an IME conversion. Esc discards the change.
       if (e.target.closest && e.target.closest('.note')) {
         if (e.key === 'Escape' && Notes.isEditing() && !e.isComposing) { Notes.cancel(); e.preventDefault(); return; }
-        // Enter/Space on Edit, Delete, Save or Cancel press that button.
-        if (Notes.isEditing() || e.key === 'Enter' || e.key === ' ') return;
+        if (Notes.isEditing()) return;
+      }
+      // Enter/Space on a focused button press that button. (A button that was
+      // just hidden or disabled can still be the target in Firefox.)
+      if (e.key === 'Enter' || e.key === ' ') {
+        const pressed = e.target.closest && e.target.closest('button');
+        if (pressed && !pressed.disabled && pressed.offsetParent) return;
       }
       if (e.key === 'Escape') {
         if (!$('settings-overlay').classList.contains('hidden')) { $('settings-overlay').classList.add('hidden'); return; }
@@ -936,6 +1020,7 @@
       // lesson navigation: arrows or vim h/l, Q to quit (no text input on this screen)
       if (!$('screen-lesson').classList.contains('hidden')) {
         if (key === 'n' && lessonNote) { lessonNote.edit(); e.preventDefault(); return; }
+        if (key === 'p') { playFirst('lesson-card'); e.preventDefault(); return; }
         if (e.key === 'Enter' || e.key === 'ArrowRight' || key === 'l') { lessonNext(); e.preventDefault(); return; }
         if (e.key === 'ArrowLeft' || key === 'h') { lessonPrev(); e.preventDefault(); return; }
         if (key === 'q') { document.querySelector('#screen-lesson .btn-quit-session').click(); e.preventDefault(); return; }
@@ -943,6 +1028,7 @@
       // quiz continue: input is disabled while awaiting continue, so letter shortcuts are safe here
       if (!$('screen-quiz').classList.contains('hidden') && quiz && quiz.awaitingContinue) {
         if (key === 'n' && quiz.note) { quiz.note.edit(); e.preventDefault(); return; }
+        if (key === 'p') { playFirst('item-info'); e.preventDefault(); return; }
         if (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' ' || key === 'l' || key === 'j') { advance(); e.preventDefault(); return; }
         if (key === 'q') { document.querySelector('#screen-quiz .btn-quit-session').click(); e.preventDefault(); return; }
       }
@@ -950,6 +1036,7 @@
       if (!$('screen-summary').classList.contains('hidden')) {
         if (e.key === 'Enter' || e.key === ' ' || key === 'd') { $('btn-summary-home').click(); e.preventDefault(); return; }
         if (key === 'r' && !$('btn-summary-redrill').classList.contains('hidden')) { $('btn-summary-redrill').click(); e.preventDefault(); return; }
+        if (key === 'e' && !$('btn-summary-more').classList.contains('hidden')) { $('btn-summary-more').click(); e.preventDefault(); return; }
       }
 
       // Global, app-wide shortcuts — D (dashboard) and S (settings) work from
@@ -960,7 +1047,7 @@
       // (the reading/meaning input is enabled and would eat the letter).
       const activelyTyping = !$('screen-quiz').classList.contains('hidden') && quiz && !quiz.awaitingContinue;
       if (!settingsOpen && !activelyTyping) {
-        if (key === 'd') { quiz = null; show('dashboard'); renderDashboard(); e.preventDefault(); return; }
+        if (key === 'd') { goHome(); e.preventDefault(); return; }
         if (key === 's') { openSettings(); e.preventDefault(); return; }
       }
     });
@@ -1094,8 +1181,11 @@
       const btn = e.target.closest('[data-focus]');
       if (!btn) return;
       const lvl = +btn.dataset.focus;
-      Progress.setSetting('lessonLevel', Progress.settings().lessonLevel === lvl ? null : lvl);
+      const on = Progress.settings().lessonLevel !== lvl;
+      Progress.setSetting('lessonLevel', on ? lvl : null);
       renderDashboard();
+      const refused = on && Progress.settings().lessonLevel !== lvl;
+      $('level-jump-msg').textContent = refused ? `Level ${lvl} has no lessons left right now.` : '';
     });
     $('lesson-focus-clear').addEventListener('click', () => {
       Progress.setSetting('lessonLevel', null);
@@ -1124,19 +1214,31 @@
   function initButtons() {
     $('btn-lessons').addEventListener('click', startLessons);
     $('btn-reviews').addEventListener('click', () => startQuiz(dueReviews(now()), 'review'));
-    $('btn-extra').addEventListener('click', () => startQuiz(learnedActive(), 'extra'));
+    $('btn-extra').addEventListener('click', () => startExtra());
     $('btn-sentences').addEventListener('click', startSentences);
     $('btn-lesson-next').addEventListener('click', lessonNext);
-    $('btn-lesson-prev').addEventListener('click', lessonPrev);
-    $('btn-home-title').addEventListener('click', () => { quiz = null; show('dashboard'); renderDashboard(); });
+    $('btn-lesson-prev').addEventListener('click', e => {
+      lessonPrev();
+      if (e.detail) $('btn-lesson-next').focus({ preventScroll: true }); // after a mouse click, Enter goes on
+    });
+    $('btn-home-title').addEventListener('click', goHome);
+    $('quiz-reveal').addEventListener('click', () => { if (quiz) revealSkip(); });
     $('quiz-continue').addEventListener('click', () => { if (quiz && quiz.awaitingContinue) advance(); });
-    $('btn-summary-home').addEventListener('click', () => { show('dashboard'); renderDashboard(); });
+    $('btn-summary-home').addEventListener('click', goHome);
+    $('btn-summary-more').addEventListener('click', () => startExtra(true));
     $('btn-summary-redrill').addEventListener('click', () => {
       if (applyQuestionFilter(lastMissedItems).items.length) startQuiz(lastMissedItems, 'redrill');
       else updateRedrillButton();
     });
-    document.querySelectorAll('.btn-quit-session').forEach(b =>
-      b.addEventListener('click', () => { quiz = null; show('dashboard'); renderDashboard(); }));
+    document.querySelectorAll('.btn-quit-session').forEach(b => b.addEventListener('click', goHome));
+    for (const [id, next] of [['lesson-card', 'btn-lesson-next'], ['item-info', 'quiz-continue']]) {
+      $(id).addEventListener('click', e => {
+        const play = e.target.closest('.play');
+        if (!play) return;
+        speakJapanese(play.textContent);
+        if (e.detail) $(next).focus({ preventScroll: true }); // after a mouse click, Enter goes on
+      });
+    }
   }
 
   // Manual "check for updates". The service worker serves the cache first and
@@ -1206,10 +1308,12 @@
   async function main() {
     if (location.protocol === 'file:') { $('file-protocol-warning').classList.remove('hidden'); return; }
     initSettings();
+    initBackup();
     initUpdateButton();
     initInput();
     initButtons();
     initLevelControls();
+    initDashboardRefresh();
     // Voice input is optional progressive enhancement — if js/speech.js
     // failed to load or execute for any reason, initMic() would throw on
     // the undefined `Speech` global. Isolate that from the rest of startup

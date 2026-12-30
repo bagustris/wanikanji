@@ -166,7 +166,7 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .section-heading span { text-transform: none; letter-spacing: 0; margin-left: 0.4rem; }
 
 /* SRS distribution */
-.srs-distribution { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
+.srs-distribution { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; }
 .srs-cell { border-radius: var(--radius-lg); padding: 0.6rem 0.4rem; color: #fff; text-align: center; }
 .srs-cell .n { font-family: var(--font-headline); font-size: 1.4rem; font-weight: 700; display: block; }
 .srs-cell .k { font-family: var(--font-mono); font-size: 0.6rem; opacity: 0.95; display: block; letter-spacing: 0.02em; }
@@ -176,6 +176,12 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .srs-master { background: var(--fill-master); }
 .srs-enlightened { background: var(--fill-enlightened); }
 .srs-burned { background: var(--fill-burned); }
+/* Phones: 3 + 2 tiles, since five in a row are wider than the screen */
+@media (max-width: 560px) {
+  .srs-distribution { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .srs-cell { grid-column: span 2; }
+  .srs-cell:nth-child(n + 4) { grid-column: span 3; }
+}
 
 /* Level progress */
 .level-progress { display: flex; flex-direction: column; gap: 0.6rem; max-height: 26rem; overflow-y: auto; }
@@ -208,7 +214,7 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .link-btn span { margin-left: 0.3rem; }
 .link-btn:hover { color: var(--accent); }
 .session-progress { font-size: 0.85rem; color: var(--muted); }
-.session-actions { display: flex; gap: 0.7rem; justify-content: center; margin-top: 1.2rem; }
+.session-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; justify-content: center; margin-top: 1.2rem; }
 .primary-btn, .secondary-btn, .danger-btn { border-radius: 10px; padding: 0.7rem 1.2rem; font-size: 0.95rem; cursor: pointer; border: none; }
 .primary-btn { background: var(--fill-accent); color: #fff; }
 .primary-btn:hover { background: var(--fill-accent-dark); }
@@ -307,19 +313,20 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .quiz-continue { background: none; border: 0; color: var(--muted); cursor: pointer; display: block; font-size: 0.85rem; margin-top: 0.4rem; padding: 0; text-align: left; }
 .quiz-continue span { color: var(--accent); margin-left: 0.3rem; }
 
+/* Japanese that is read aloud when pressed: looks like the text around it */
+.play { background: none; border: 0; border-radius: var(--radius-sm); color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: left; }
+.play:hover, .play:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); outline: none; }
+.play::after { content: ' 🔊'; font-size: 0.75em; opacity: 0.7; }
+
 /* Item info panel */
 .item-info { text-align: left; margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.8rem; }
 .item-info h4 { margin: 0.6rem 0 0.3rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 .item-info .word-list { display: flex; flex-direction: column; gap: 0.3rem; }
-.item-info .word { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; gap: 0.6rem; font-size: 0.9rem; }
+.item-info .word { display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); align-items: baseline; gap: 0.6rem; font-size: 0.9rem; }
 .item-info .word .jp { font-size: 1.05rem; color: var(--fg); justify-self: start; }
 .item-info .word .rd { color: var(--accent); font-weight: 500; justify-self: center; }
 .item-info .word .gl { color: var(--muted); flex: 1; text-align: right; }
-.item-info .sentence { font-size: 0.95rem; margin: 0.2rem 0; }
-.item-info .sentence-play { background: none; border: 0; color: var(--fg); padding: 0; text-align: left; }
-.item-info .sentence-play.is-playable { cursor: pointer; border-radius: var(--radius-sm); }
-.item-info .sentence-play.is-playable:hover, .item-info .sentence-play.is-playable:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); outline: none; }
-.item-info .sentence-play.is-playable::after { content: ' 🔊'; color: var(--accent); font-size: 0.8em; }
+.item-info .sentence { display: block; font-size: 0.95rem; margin: 0.2rem 0; }
 .item-info .sentence-tr { color: var(--muted); font-size: 0.85rem; }
 .item-info .meta-line { margin: 0; font-size: 0.9rem; }
 .item-info .reading-group { display: block; }
@@ -361,6 +368,7 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 /* Summary */
 .summary-stats { display: flex; gap: 0.8rem; justify-content: center; margin: 1rem 0; }
 .summary-stat { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1.1rem; text-align: center; }
+@media (max-width: 560px) { .summary-stats { gap: 0.4rem; } .summary-stat { padding: 0.8rem 0.5rem; } }
 .summary-stat strong { font-size: 1.6rem; display: block; }
 .summary-stat span { font-size: 0.75rem; color: var(--muted); }
 .summary-items { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; margin: 1rem 0; }
@@ -384,7 +392,8 @@ kbd { font-family: var(--font-mono); background: var(--bg); border: 1px solid va
 .switch-slider::before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
 .switch input:checked + .switch-slider { background: var(--fill-accent); }
 .switch input:checked + .switch-slider::before { transform: translateX(20px); }
-.settings-segmented { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
+.settings-segmented, .settings-buttons { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
+.settings-buttons button { flex: 1; }
 .segmented-btn { flex: 1; padding: 0.5rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); border-radius: 8px; cursor: pointer; }
 .segmented-btn.active { background: var(--fill-accent); color: #fff; border-color: var(--fill-accent); }
 .settings-about { border-top: 1px solid var(--border); }

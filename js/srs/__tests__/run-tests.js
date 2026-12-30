@@ -145,5 +145,46 @@ eq('progress: not learned', SRS.guruProgress(undefined), 0);
 ok('progress: grows every stage', [1, 2, 3, 4].every(n => SRS.guruProgress({ stage: n }) < SRS.guruProgress({ stage: n + 1 })));
 eq('progress: full once passed', SRS.guruProgress(dropped), 1);
 
+// --- Extra Study set: what can earn credit first, then what is missed most ---
+const learned = (name, dueIn, correct, incorrect, more) => ({ name, state: { stage: 2, streak: 0, dueAt: now + dueIn * H, correct, incorrect, ...more } });
+const pool = [
+  learned('fine', 7, 9, 1), learned('new', 8, 0, 0), learned('hard', 7, 1, 3), learned('halfway', 4, 5, 0),
+  learned('due', -1, 5, 0), learned('soon', 1, 0, 5), learned('just missed', 1, 1, 1, { missedAt: now - H }),
+  { name: 'burned', state: { stage: 9, dueAt: null, correct: 9, incorrect: 0 } },
+];
+const names = (set) => set.map(e => e.name).join();
+eq('set order', names(SRS.pickPractice(pool, now, 6)), 'due,soon,halfway,hard,just missed,fine');
+eq('set size', SRS.pickPractice(pool, now, 3).length, 3);
+eq('all when fewer', SRS.pickPractice(pool, now).length, pool.length);
+eq('default size', SRS.pickPractice(Array.from({ length: 30 }, (_, i) => learned(i, i, 1, 0)), now).length, SRS.SET_SIZE);
+eq('nothing learned', SRS.pickPractice([], now).length, 0);
+eq('fast levels count from half of their own wait', names(SRS.pickPractice([learned('normal', 3, 1, 0), { ...learned('fast', 2, 1, 0), fast: true }, { ...learned('fast early', 2.5, 1, 0), fast: true }], now)), 'fast,normal,fast early');
+const picks = new Set(Array.from({ length: 200 }, () => names(SRS.pickPractice([learned('a', 7, 1, 0), learned('b', 7, 1, 0)], now, 1))));
+eq('ties are random', picks.size, 2);
+
+// --- quiz order: blocks of ten items, each in the tier order ---
+const quizItems = Array.from({ length: 34 }, (_, i) => ({ id: i, type: i % 3 ? 'vocab' : 'kanji', questions: i === 5 ? ['meaning'] : ['meaning', 'reading'] }));
+const queue = SRS.quizQueue(quizItems);
+eq('every question once', new Set(queue.map(q => q.id + q.qtype)).size, 67);
+eq('no question extra', queue.length, 67);
+let open = new Map(), mostOpen = 0, blocksOk = true;
+for (const { id, qtype } of queue) {
+  const left = open.get(id) || new Set(quizItems[id].questions);
+  left.delete(qtype);
+  if (left.size) open.set(id, left); else open.delete(id);
+  mostOpen = Math.max(mostOpen, open.size);
+}
+ok(`at most ten items half answered (${mostOpen})`, mostOpen <= SRS.SET_SIZE);
+for (let i = 0, start = 0; i < quizItems.length; i += SRS.SET_SIZE) {
+  const ids = new Set();
+  let end = start;
+  while (end < queue.length && (ids.has(queue[end].id) || ids.size < Math.min(SRS.SET_SIZE, quizItems.length - i))) ids.add(queue[end++].id);
+  const tiers = queue.slice(start, end).map(q => (quizItems[q.id].type === 'vocab' ? (q.qtype === 'reading' ? 0 : 1) : (q.qtype === 'meaning' ? 2 : 3)));
+  if (tiers.some((t, n) => n && t < tiers[n - 1])) blocksOk = false;
+  start = end;
+}
+ok('vocab reading, vocab meaning, kanji meaning, kanji reading in each block', blocksOk);
+eq('the items are not reordered in place', quizItems.map(i => i.id).join(), Array.from({ length: 34 }, (_, i) => i).join());
+
 console.log(`srs: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

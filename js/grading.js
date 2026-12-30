@@ -10,7 +10,7 @@
       .toLowerCase()
       .trim()
       .replace(/([0-9]),(?=[0-9])/g, '$1')
-      .replace(/[.,!?;:'"()]/g, '')
+      .replace(/[.,!?;:'"()\u2018\u2019\u201c\u201d]/g, '')
       .replace(/[-\u2013\u2014]/g, ' ')
       .replace(/\s+/g, ' ');
   }
@@ -111,10 +111,11 @@
   }
 
   // Split an accepted-meaning string on its alternative separators, without
-  // breaking a comma that groups digits ("100,000 yen").
+  // breaking a comma that groups digits ("100,000 yen") or a bracketed note:
+  // "take off (clothes, shoes)" must not accept "shoes".
   function splitAccepted(a) {
     return String(a)
-      .split(/\s*[/;]\s*|,(?![0-9])/)
+      .split(/(?:\s*[/;]\s*|,(?![0-9]))(?![^()]*\))/)
       .map((p) => p.trim())
       .filter(Boolean);
   }
@@ -156,29 +157,95 @@
     return [...new Set([norm, normalizeMeaning(withoutNotes(part))])].filter(Boolean);
   }
 
+  // The form in which two answers count as the same: normalized, numbers as
+  // digits, and without a leading "to", article or "one's (own)", which the
+  // glosses use inconsistently (食べる "eat" but 立つ "to stand").
+  function meaningKey(s) {
+    return numbersToDigits(normalizeMeaning(s)).replace(/^(to|an?|the|ones( own)?) (?=.)/, '');
+  }
+
+  function acceptedVariants(accepted) {
+    return (accepted || []).flatMap((a) => splitAccepted(a).flatMap(meaningVariants));
+  }
+
+  // Every meaning of every item: key -> items. Lets the grader tell a typo from
+  // another word, and the quiz say which word was meant.
+  function indexMeanings(items) {
+    const index = new Map();
+    for (const item of items) {
+      for (const key of new Set(acceptedVariants(item.meanings).map(meaningKey))) {
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push(item);
+      }
+    }
+    return index;
+  }
+
+  // Is one answer the other in another form ("river" / "rivers", "confuse" /
+  // "confused", "sudden" / "suddenly")? Not if the ending makes another word.
+  const OTHER_WORDS = new Set(['arm', 'cloth', 'glass', 'good', 'hole', 'leave', 'mean', 'middle age', 'multiple', 'new', 'premise']);
+  function sameEnding(a, b) {
+    const [short, long] = [a, b].sort((x, y) => x.length - y.length);
+    if (short.replace(/ /g, '') === long.replace(/ /g, '')) return true;
+    if (OTHER_WORDS.has(short) || OTHER_WORDS.has(long)) return false;
+    return [short + 's', short + 'es', short + 'ed', short.replace(/([^e]e)$/, '$1d'),
+      short + 'ly', short.replace(/y$/, 'ily')].includes(long) || short.replace(/le$/, 'ly') === long.replace(/le$/, 'ly');
+  }
+  // Other spellings, and the noun, verb or adjective of the same English word:
+  // "health" for 健全な "healthy" shows that the learner knows it. A form that
+  // names something else stays out: 村 "village" is not 村人 "villager".
+  const BASE_WORD = {
+    elder: 'older', neighbour: 'neighbor', apologise: 'apologize', diarrhoea: 'diarrhea', speciality: 'specialty',
+    gentlemen: 'gentleman', bacterium: 'bacteria', basics: 'basis', into: 'in', separately: 'separated', detailed: 'detail',
+    arrogant: 'arrogance', convenient: 'convenience', different: 'difference', distant: 'distance', excellent: 'excellence',
+    fragrant: 'fragrance', patient: 'patience', resistant: 'resistance', violent: 'violence', accurate: 'accuracy',
+    pregnant: 'pregnancy', difficulty: 'difficult', healthy: 'health', wealthy: 'wealth', bloody: 'blood', cloudy: 'cloud',
+    dirty: 'dirt', gloomy: 'gloom', risky: 'risk', salty: 'salt', smelly: 'smell', sticky: 'stick', stinky: 'stink',
+    thrifty: 'thrift', glassy: 'glass', bony: 'bone', easy: 'ease', noisy: 'noise', smoky: 'smoke', bathe: 'bath',
+    breathe: 'breath', loss: 'lose', restraint: 'restrain', exposure: 'expose', enclosure: 'enclose', approval: 'approve',
+    response: 'respond', opposite: 'oppose', conquest: 'conquer', criticism: 'criticize', solidity: 'solidify',
+    reflection: 'reflect on', narrative: 'narration', negative: 'negate', negation: 'negate', straighten: 'straight',
+    strengthen: 'strength', threaten: 'threat', loosen: 'loose', national: 'nation', traditional: 'tradition',
+    original: 'origin', nostalgic: 'nostalgia', historic: 'history', hygienic: 'hygiene', fortunate: 'fortune', expensive: 'expense'
+  };
+  const BASE_WORD_RE = new RegExp(`\\b(${Object.keys(BASE_WORD).join('|')})\\b`, 'g');
+  const baseWords = (key) => key.replace(BASE_WORD_RE, (w) => BASE_WORD[w]);
+  const sameWord = (a, b) => sameEnding(a, b) || sameEnding(baseWords(a), baseWords(b));
+
+  // "insufficient" is never a typo for "sufficient".
+  const NEGATION = /^(un|in|im|il|ir|dis|non)/;
+  function isOpposite(a, b) {
+    return a !== b && (a.replace(NEGATION, '') === b || b.replace(NEGATION, '') === a);
+  }
+
   // Grade a meaning. accepted: array of accepted meaning strings.
+  // known (optional): indexMeanings() of all items. An answer that is exactly
+  // another item's meaning is that word, not a typo ("increase" for 減).
   // Returns { correct, exact }.
-  function gradeMeaning(input, accepted) {
+  function gradeMeaning(input, accepted, known) {
     const g = normalizeMeaning(input);
     if (!g) return { correct: false, exact: false };
     const gd = numbersToDigits(g);
-    const variants = [];
-    for (const a of accepted || []) {
-      for (const p of splitAccepted(a)) {
-        for (const v of meaningVariants(p)) variants.push(v);
-      }
-    }
-    // exact pass (raw or number-canonical)
+    const key = meaningKey(input);
+    const variants = acceptedVariants(accepted);
     for (const v of variants) {
-      if (g === v || gd === numbersToDigits(v)) return { correct: true, exact: true };
+      const vKey = meaningKey(v);
+      if (key === vKey) return { correct: true, exact: true };
+      // "be" is optional too, unless leaving it out gives another word's
+      // meaning: 切れる "be cut" is not 切る "cut".
+      if (vKey === `be ${key}` && !(known && known.has(key))) return { correct: true, exact: true };
     }
     // Fuzzy pass, on the raw pair AND the number-canonical pair: raw keeps
     // typo tolerance for a spelled-out number ("sevn" -> "seven"), canonical
     // keeps it for a phrase around one ("8 hurs" -> "8 hours"). Neither is
     // allowed to fuzz across a difference in the numbers themselves, so
-    // "9 hours" is not accepted for "8 hours".
+    // "9 hours" is not accepted for "8 hours". The key pair does the same
+    // without a leading "to" ("to aprove" -> "approve").
+    const otherWord = !!known && known.has(key);
     for (const v of variants) {
-      for (const [a, b] of [[g, v], [gd, numbersToDigits(v)]]) {
+      const vKey = meaningKey(v);
+      if (isOpposite(key, vKey) || (otherWord && !sameWord(key, vKey))) continue;
+      for (const [a, b] of [[g, v], [gd, numbersToDigits(v)], [key, vKey]]) {
         if (digitSignature(a) !== digitSignature(b)) continue;
         if (levenshtein(a, b) <= allowedDistance(b.length)) {
           return { correct: true, exact: false };
@@ -206,6 +273,19 @@
       if (g === foldKana(a)) return { correct: true };
     }
     return { correct: false };
+  }
+
+  // Typing "onna" key by key gives おんあ: "nn" has to become ん at once, since
+  // "kinnenn" means きんえん. So おんあ may stand for おんな. Returns the
+  // reading that was meant, or the typed text when it already is a reading or
+  // stands for none. One way only: ぜんにん is never taken for ぜんいん.
+  const AFTER_NN = { な: 'あ', に: 'い', ぬ: 'う', ね: 'え', の: 'お', にゃ: 'や', にゅ: 'ゆ', にょ: 'よ' };
+  function meantReading(typed, readings) {
+    const g = foldKana(typed);
+    if (!/ん[あいうえおやゆよ]/.test(g) || gradeReading(typed, readings).correct) return typed;
+    const meant = (r) => foldKana(r).replace(/ん(に[ゃゅょ]|[なにぬねの])/g, (_, n) => `ん(${n}|${AFTER_NN[n]})`);
+    const hit = readings.find((r) => new RegExp(`^${meant(r)}$`).test(g));
+    return hit ? stripReading(hit) : typed;
   }
 
   // Three-way verdict for a reading question. `accepted` is what THIS prompt
@@ -244,6 +324,6 @@
 
   return {
     isWrongType, normalizeMeaning, levenshtein, gradeMeaning, gradeReading, stripReading,
-    numbersToDigits, splitAccepted, classifyReading
+    numbersToDigits, splitAccepted, classifyReading, meaningKey, indexMeanings, meantReading
   };
 });

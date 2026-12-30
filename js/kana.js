@@ -1,13 +1,13 @@
 // Romaji -> Hiragana converter. Works in browser (window.Kana) and Node (require).
 // Handles: gojuon, dakuten/handakuten, youon (kya->きゃ), sokuon (kk->っk),
-// ん (n / nn / n'), and passes through already-kana text.
+// ん (n / nn / n', m before b/p/m), and passes through already-kana text.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Kana = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // Longest keys first matters; we match greedily by trying length 3,2,1.
+  // Longest keys first matters; we match greedily by trying length 4,3,2,1.
   const MAP = {
     // youon
     kya: 'きゃ', kyu: 'きゅ', kyo: 'きょ', sha: 'しゃ', shu: 'しゅ', sho: 'しょ',
@@ -36,6 +36,9 @@
     ba: 'ば', bi: 'び', bu: 'ぶ', be: 'べ', bo: 'ぼ',
     pa: 'ぱ', pi: 'ぴ', pu: 'ぷ', pe: 'ぺ', po: 'ぽ',
     fa: 'ふぁ', fi: 'ふぃ', fe: 'ふぇ', fo: 'ふぉ',
+    // small kana on their own, as an IME types them
+    xtsu: 'っ', xtu: 'っ', ltsu: 'っ', ltu: 'っ',
+    xya: 'ゃ', xyu: 'ゅ', xyo: 'ょ', lya: 'ゃ', lyu: 'ゅ', lyo: 'ょ',
     a: 'あ', i: 'い', u: 'う', e: 'え', o: 'お',
     '-': 'ー',
   };
@@ -65,16 +68,18 @@
         }
         if (next === undefined || !/[aiueoy]/.test(next)) { out += 'ん'; i += 1; continue; }
       }
-      // sokuon: doubled consonant (except n) -> っ
       const next = s[i + 1];
+      // traditional Hepburn: "shimbun" -> しんぶん, "amma" -> あんま
+      if (ch === 'm' && /[bpm]/.test(next || '')) { out += 'ん'; i += 1; continue; }
+      // sokuon: doubled consonant (except n) -> っ
       if (ch !== 'n' && next === ch && /[a-z]/.test(ch) && !/[aiueo]/.test(ch)) {
         out += 'っ'; i += 1; continue;
       }
       // "tch" -> っch (matcha -> まっちゃ)
       if (ch === 't' && next === 'c' && s[i + 2] === 'h') { out += 'っ'; i += 1; continue; }
-      // greedy match length 3,2,1
+      // greedy match length 4,3,2,1
       let matched = false;
-      for (let len = 3; len >= 1; len--) {
+      for (let len = 4; len >= 1; len--) {
         const chunk = s.substr(i, len);
         if (MAP[chunk]) { out += MAP[chunk]; i += len; matched = true; break; }
       }
@@ -83,5 +88,15 @@
     return out;
   }
 
-  return { toHiragana };
+  // One keystroke of live typing: converts the text before the cursor and
+  // leaves the rest alone. A single trailing n waits, because the next key
+  // decides between ん and な. Returns the new text and cursor position.
+  function convertTyped(value, caret = value.length) {
+    const before = value.slice(0, caret);
+    const nWaits = /n$/i.test(before) && !/nn$/i.test(before);
+    const done = nWaits ? toHiragana(before.slice(0, -1)) + before.slice(-1) : toHiragana(before);
+    return { value: done + value.slice(caret), caret: done.length };
+  }
+
+  return { toHiragana, convertTyped };
 });

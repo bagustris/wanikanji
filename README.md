@@ -11,7 +11,8 @@ is built around **typing** — you type readings (romaji auto-converts to
 hiragana) and meanings, just like WaniKani on a keyboard.
 
 Plain HTML/CSS/JS. **No framework, no build step, no dependencies.** Runs as-is
-on GitHub Pages; progress is stored in `localStorage` (per-device).
+on GitHub Pages; progress is stored in `localStorage` (per-device) and can be
+saved to a file.
 
 Live: https://bagustris.github.io/wanikanji
 
@@ -36,9 +37,10 @@ Live: https://bagustris.github.io/wanikanji
   four are 2h, 4h, 8h, 1d in levels 1–2) and the incorrect-answer penalty
   formula.
 - **Lessons** introduce new kanji; **Reviews** quiz the ones that are due;
-  **Extra Study** lets you practice learned items any time: a correct answer
-  counts as a review once at least half of the item's wait is over, and a miss
-  never costs anything. A **Bypass schedule** setting makes every learned item
+  **Extra Study** lets you practice learned items any time, ten at a time: first
+  those that can count as a review now, then the ones you miss most. A correct
+  answer counts as a review once at least half of the item's wait is over, and a
+  miss never costs anything. A **Bypass schedule** setting makes every learned item
   reviewable immediately (still updating the SRS) — handy for cramming/testing.
 - **Sentence practice** (例文で読む, **C**): a real sentence with one word
   highlighted; type how that word is read there. The reading, translation and
@@ -47,7 +49,8 @@ Live: https://bagustris.github.io/wanikanji
   have all learned; the word's own vocabulary lesson can come later. Practice
   only: it never changes the SRS or your stats, and the question-type filter
   doesn't apply. 1,844 sentences.
-- **Item info** after answering: example words + a sentence for that kanji.
+- **Item info** after answering: example words + a sentence for that kanji. Tap a
+  word or the sentence to hear it (**P**), read by your browser's Japanese voice.
   Toggleable.
 - **Progression gating:** a level is passed (unlocking the next) once 90% of
   its kanji have reached Guru — no radical prerequisite. A passed level stays
@@ -63,12 +66,18 @@ Live: https://bagustris.github.io/wanikanji
   only the primary reading if **Strict readings** is enabled in Settings;
   meanings are case/space-insensitive with small-typo tolerance (Levenshtein
   ≤ 1–2) and treat spelled-out numbers and digits alike ("seventeen" = "17").
+  A leading "to", "the" or "one's" is optional. Another word's meaning is never
+  taken for a typo ("month" for 口), and if you have learned that word, the app
+  names it: "month = 月".
 - **Kun'yomi are shown as words, not stems:** the source data gives kun
   readings as bare stems (正 → ただ), which is not a word — the card shows
   ただ・しい、ただ・す instead, and a bound stem is never the answer Strict
   mode demands for a kanji shown alone (正 → せい, not ただ).
-- Keyboard-first: **Enter** submits and advances, **Esc** reveals the answer,
-  **←/→** navigate lesson cards.
+- **Backup** (Settings): save progress, settings and memory aids to a file, and
+  restore them on this or another device. Restoring replaces what is there, after
+  asking, and keeps one copy of it in the browser.
+- Keyboard-first: **Enter** submits and advances, **Esc** (or the button) reveals
+  the answer, **←/→** navigate lesson cards.
 - Installable PWA, offline-capable, light/dark theme.
 
 ## Run locally
@@ -139,7 +148,8 @@ on lessons/reviews since radicals don't gate anything.
 
 All 60 WaniKani levels are included, with vocabulary as SRS items, your own
 memory aids and sentence practice. Not yet included: recorded audio readings,
-ready-made mnemonics, meaning questions in sentence practice, cross-device sync,
+ready-made mnemonics, meaning questions in sentence practice, automatic
+cross-device sync,
 and the ~119 omitted radicals
 (custom-art with no Unicode, or renamed in the source). See `PLAN.md` for the
 full design and `GOAL.md` for the acceptance criteria.

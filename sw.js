@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'wanikanji-v2026-12-27.1';
+const CACHE_VERSION = 'wanikanji-v2026-12-30.1';
 // Every app on this origin shares CacheStorage: only ever delete our own caches.
 const CACHE_PREFIX = 'wanikanji-';
 const CORE_ASSETS = [
